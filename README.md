@@ -21,12 +21,14 @@ cd backend
 dotnet run --project src/DevManagement.API
 ```
 
-**3. Frontend** (http://localhost:4300, `/api` and `/hubs` are proxied to the API)
+**3. Frontend** (http://localhost:4310, `/api` and `/hubs` are proxied to the API)
 ```powershell
 cd frontend
 npm install
 npm start
 ```
+
+**Deploying to IIS** (e.g. `https://<server>:4300/dev-flow/`): run `.\publish.ps1`, then follow [DEPLOY.md](DEPLOY.md).
 
 **The first account you register becomes Super Admin.** Everyone after that gets the default `User` role.
 

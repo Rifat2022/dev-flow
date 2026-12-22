@@ -95,7 +95,7 @@
           "defaultConfiguration": "development",
           "options": {
             "proxyConfig": "proxy.conf.json",
-            "port": 4300
+            "port": 4310
           }
         },
         "extract-i18n": {

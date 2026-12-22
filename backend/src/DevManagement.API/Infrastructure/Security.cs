@@ -58,15 +58,24 @@ public static class AuthCookies
 
     public static void Write(HttpResponse response, AuthResult result, bool secure)
     {
-        response.Cookies.Append(Access, result.AccessToken, Options(result.RefreshExpiresAt, secure, "/"));
+        var (app, auth) = Paths(response);
+        response.Cookies.Append(Access, result.AccessToken, Options(result.RefreshExpiresAt, secure, app));
         // The refresh token is sent only to the auth endpoints.
-        response.Cookies.Append(Refresh, result.RefreshToken, Options(result.RefreshExpiresAt, secure, "/api/auth"));
+        response.Cookies.Append(Refresh, result.RefreshToken, Options(result.RefreshExpiresAt, secure, auth));
     }
 
     public static void Clear(HttpResponse response, bool secure)
     {
-        response.Cookies.Delete(Access, Options(DateTime.UtcNow, secure, "/"));
-        response.Cookies.Delete(Refresh, Options(DateTime.UtcNow, secure, "/api/auth"));
+        var (app, auth) = Paths(response);
+        response.Cookies.Delete(Access, Options(DateTime.UtcNow, secure, app));
+        response.Cookies.Delete(Refresh, Options(DateTime.UtcNow, secure, auth));
+    }
+
+    /// <summary>Cookie paths under the app's sub-path, e.g. "/dev-flow" and "/dev-flow/api/auth" on IIS, "/" and "/api/auth" locally.</summary>
+    private static (string App, string Auth) Paths(HttpResponse response)
+    {
+        var basePath = response.HttpContext.Request.PathBase.Value?.TrimEnd('/') ?? "";
+        return (basePath.Length == 0 ? "/" : basePath, basePath + "/api/auth");
     }
 
     private static CookieOptions Options(DateTime expires, bool secure, string path) => new()

@@ -92,6 +92,12 @@ builder.Services.AddRateLimiter(o =>
 
 var app = builder.Build();
 
+// IIS passes the application's sub-path (e.g. /dev-flow) by itself. "PathBase" is only for other hosts
+// such as a reverse proxy or a local test of the published build.
+var pathBase = config["PathBase"];
+if (!string.IsNullOrWhiteSpace(pathBase)) app.UsePathBase("/" + pathBase.Trim('/'));
+app.UseRouting(); // after UsePathBase, so routes match without the sub-path
+
 // ---- Database: migrate + seed system roles ----
 using (var scope = app.Services.CreateScope())
 {
@@ -111,6 +117,10 @@ else
     app.UseHttpsRedirection();
 }
 
+// The published build ships the Angular app in wwwroot, so one IIS application serves both.
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
@@ -119,5 +129,20 @@ app.UseRateLimiter();
 app.MapControllers();
 app.MapHub<AppHub>("/hubs/app");
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok", time = DateTime.UtcNow })).AllowAnonymous();
+
+// Deep links such as /dev-flow/board/123 get index.html so the Angular router can take over.
+// Unknown /api and /hubs addresses stay a real 404.
+var spaIndex = Path.Combine(app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot"), "index.html");
+app.MapFallback(async ctx =>
+{
+    if (ctx.Request.Path.StartsWithSegments("/api") || ctx.Request.Path.StartsWithSegments("/hubs") || !File.Exists(spaIndex))
+    {
+        ctx.Response.StatusCode = StatusCodes.Status404NotFound;
+        return;
+    }
+    ctx.Response.ContentType = "text/html; charset=utf-8";
+    ctx.Response.Headers.CacheControl = "no-cache";
+    await ctx.Response.SendFileAsync(spaIndex);
+});
 
 app.Run();

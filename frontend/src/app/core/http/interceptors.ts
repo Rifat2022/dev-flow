@@ -5,7 +5,7 @@ import { AuthService } from '../auth/auth.service';
 import { ErrorService } from '../error/error.service';
 import { SILENT } from './http-context';
 
-const AUTH_URLS = ['/api/auth/login', '/api/auth/register', '/api/auth/refresh', '/api/auth/logout'];
+const AUTH_URLS = ['api/auth/login', 'api/auth/register', 'api/auth/refresh', 'api/auth/logout'];
 
 /**
  * 1. Sends cookies with every API call.

@@ -24,7 +24,7 @@ export class RealtimeService {
   async start() {
     if (this.hub) return;
     this.hub = new HubConnectionBuilder()
-      .withUrl('/hubs/app', { withCredentials: true })
+      .withUrl('hubs/app', { withCredentials: true })
       .withAutomaticReconnect()
       .configureLogging(LogLevel.Warning)
       .build();

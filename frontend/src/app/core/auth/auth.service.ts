@@ -27,7 +27,7 @@ export class AuthService {
   /** Called once on app start: restores the session from the cookie if there is one. */
   async init(): Promise<void> {
     try {
-      const me = await firstValueFrom(this.http.get<CurrentUser>('/api/auth/me', { context: new HttpContext().set(SILENT, true) }));
+      const me = await firstValueFrom(this.http.get<CurrentUser>('api/auth/me', { context: new HttpContext().set(SILENT, true) }));
       this.user.set(me);
     } catch {
       this.user.set(null);
@@ -35,17 +35,17 @@ export class AuthService {
   }
 
   login(identifier: string, password: string) {
-    return this.http.post<AuthResponse>('/api/auth/login', { identifier, password }).pipe(tap(r => this.user.set(r.user)));
+    return this.http.post<AuthResponse>('api/auth/login', { identifier, password }).pipe(tap(r => this.user.set(r.user)));
   }
 
   register(body: { fullName: string; email?: string; phoneNumber?: string; password: string }) {
-    return this.http.post<AuthResponse>('/api/auth/register', body).pipe(tap(r => this.user.set(r.user)));
+    return this.http.post<AuthResponse>('api/auth/register', body).pipe(tap(r => this.user.set(r.user)));
   }
 
   /** One refresh at a time: parallel 401s all wait for the same call. */
   refresh(): Observable<AuthResponse> {
     this.refreshing$ ??= this.http
-      .post<AuthResponse>('/api/auth/refresh', {}, { context: new HttpContext().set(SILENT, true) })
+      .post<AuthResponse>('api/auth/refresh', {}, { context: new HttpContext().set(SILENT, true) })
       .pipe(
         tap(r => this.user.set(r.user)),
         finalize(() => (this.refreshing$ = null)),
@@ -55,13 +55,13 @@ export class AuthService {
   }
 
   reloadMe() {
-    return this.http.get<CurrentUser>('/api/auth/me').pipe(tap(me => this.user.set(me)));
+    return this.http.get<CurrentUser>('api/auth/me').pipe(tap(me => this.user.set(me)));
   }
 
   setUser(user: CurrentUser) { this.user.set(user); }
 
   async logout(): Promise<void> {
-    try { await firstValueFrom(this.http.post('/api/auth/logout', {}, { context: new HttpContext().set(SILENT, true) })); } catch { /* ignore */ }
+    try { await firstValueFrom(this.http.post('api/auth/logout', {}, { context: new HttpContext().set(SILENT, true) })); } catch { /* ignore */ }
     this.sessionEnded();
   }
 

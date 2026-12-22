@@ -97,8 +97,7 @@ import { StatusBarsComponent } from '../../shared/charts';
             <div class="flex items-start gap-3 py-2">
               <app-avatar [name]="a.actor.fullName" [src]="a.actor.avatarUrl" [size]="2" />
               <div class="flex-1 min-w-0 text-sm">
-                <b>{{ a.actor.fullName }}</b> <span class="muted">{{ describe(a.action, a.toStatus) }}</span>
-                <a [routerLink]="['/board', a.projectId]" [queryParams]="{ task: a.taskId }" class="text-primary no-underline"> {{ a.taskTitle }}</a>
+                <b>{{ a.actor.fullName }}</b>&ngsp;<span class="muted">{{ describe(a.action, a.toStatus) }}</span>&ngsp;<a [routerLink]="['/board', a.projectId]" [queryParams]="{ task: a.taskId }" class="text-primary no-underline">{{ a.taskTitle }}</a>
                 <div class="text-xs muted">{{ a.createdAt | timeAgo }}</div>
               </div>
             </div>

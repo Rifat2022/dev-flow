@@ -183,8 +183,12 @@ public class GetDashboardHandler(IAppDbContext db, ICurrentUser current, IMediat
                                                    && (cm.LastReadAt == null || m.CreatedAt > cm.LastReadAt)), ct);
         var today = await mediator.Send(new GetCalendarEventsQuery(dayStart, dayStart.AddDays(1)), ct);
 
+        // A team lead sees everyone's activity in the projects they lead; elsewhere a user sees only their own actions.
+        var leadProjectIds = db.ProjectMembers.Where(m => m.UserId == me && m.Role == ProjectRole.TeamLead).Select(m => m.ProjectId);
         var activity = await db.TaskHistories.AsNoTracking()
-            .Where(h => projectIds.Contains(db.Tasks.Where(t => t.Id == h.TaskId).Select(t => t.ProjectId).FirstOrDefault()))
+            .Where(h => h.ActorId == me
+                ? projectIds.Contains(db.Tasks.Where(t => t.Id == h.TaskId).Select(t => t.ProjectId).FirstOrDefault())
+                : leadProjectIds.Contains(db.Tasks.Where(t => t.Id == h.TaskId).Select(t => t.ProjectId).FirstOrDefault()))
             .OrderByDescending(h => h.CreatedAt).Take(12)
             .Select(h => new ActivityDto(h.TaskId, db.Tasks.Where(t => t.Id == h.TaskId).Select(t => t.ProjectId).FirstOrDefault(),
                 db.Tasks.Where(t => t.Id == h.TaskId).Select(t => t.Title).FirstOrDefault() ?? "",

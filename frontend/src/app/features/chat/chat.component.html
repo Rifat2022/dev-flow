@@ -1,0 +1,147 @@
+<div class="card overflow-hidden flex h-[calc(100dvh-10.5rem)] md:h-[calc(100dvh-7.5rem)]">
+  <!-- Conversation list (hidden on phones while a chat is open) -->
+  <aside class="w-full md:w-80 md:border-r border-[var(--app-border)] flex-col" [class.hidden]="!!id()" [class.flex]="!id()" [class.md:flex]="true">
+    <div class="p-3 flex flex-col gap-2 border-b border-[var(--app-border)]">
+      <div class="flex items-center gap-2">
+        <span class="font-semibold flex-1">Messages</span>
+        <p-button icon="pi pi-user-plus" [rounded]="true" [text]="true" severity="secondary" (onClick)="directOpen = true" pTooltip="New chat" />
+        <p-button icon="pi pi-users" [rounded]="true" [text]="true" severity="secondary" (onClick)="groupOpen = true" pTooltip="New group" />
+      </div>
+      <input pInputText [ngModel]="filter()" (ngModelChange)="filter.set($event)" placeholder="Search chats" class="w-full" />
+    </div>
+    <div class="flex-1 overflow-y-auto scroll-thin p-2">
+      @for (c of visibleConversations(); track c.id) {
+        <button type="button" (click)="select(c)"
+                class="w-full flex items-center gap-3 p-2.5 rounded-xl border-0 cursor-pointer text-left text-[var(--p-text-color)]"
+                [class]="c.id === id() ? 'bg-primary/10' : 'bg-transparent hover:bg-surface-100 dark:hover:bg-surface-800'">
+          @if (c.type === 'Group') {
+            <span class="w-11 h-11 rounded-full bg-gradient text-white flex items-center justify-center shrink-0"><i class="pi pi-users"></i></span>
+          } @else {
+            <app-avatar [name]="c.name" [src]="c.avatarUrl" [size]="2.75" />
+          }
+          <span class="flex-1 min-w-0">
+            <span class="flex items-center gap-2"><span class="font-semibold truncate flex-1">{{ c.name }}</span><span class="text-[0.68rem] muted">{{ c.lastMessageAt | timeAgo }}</span></span>
+            <span class="flex items-center gap-2">
+              <span class="text-sm truncate flex-1" [class.muted]="!c.unreadCount" [class.font-semibold]="c.unreadCount">{{ c.lastMessage || 'No messages yet' }}</span>
+              @if (c.unreadCount) { <span class="chip bg-primary text-primary-contrast">{{ c.unreadCount }}</span> }
+            </span>
+          </span>
+        </button>
+      } @empty {
+        <app-empty icon="pi pi-comments" title="No chats yet" text="Start a conversation with a teammate or create a group." />
+      }
+    </div>
+  </aside>
+
+  <!-- Conversation -->
+  <section class="flex-1 flex-col min-w-0" [class.hidden]="!id()" [class.flex]="!!id()" [class.md:flex]="true">
+    @if (detail(); as d) {
+      <header class="h-16 px-3 flex items-center gap-3 border-b border-[var(--app-border)] shrink-0">
+        <p-button icon="pi pi-arrow-left" [text]="true" [rounded]="true" severity="secondary" class="md:hidden" (onClick)="back()" />
+        @if (d.summary.type === 'Group') {
+          <span class="w-10 h-10 rounded-full bg-gradient text-white flex items-center justify-center"><i class="pi pi-users"></i></span>
+        } @else { <app-avatar [name]="d.summary.name" [src]="d.summary.avatarUrl" [size]="2.5" /> }
+        <div class="flex-1 min-w-0">
+          <div class="font-semibold truncate">{{ d.summary.name }}</div>
+          <div class="text-xs muted truncate">
+            @if (typingName()) { <span class="text-primary">{{ typingName() }} is typing…</span> }
+            @else if (d.summary.type === 'Group') { {{ d.members.length }} members }
+            @else { {{ d.members[0]?.userId === me() ? d.members[1]?.designation : d.members[0]?.designation }} }
+          </div>
+        </div>
+        @if (d.summary.type === 'Group') { <p-button icon="pi pi-cog" [text]="true" [rounded]="true" severity="secondary" (onClick)="manageOpen = true" /> }
+      </header>
+
+      <div #scroller class="flex-1 overflow-y-auto scroll-thin px-3 py-4 flex flex-col">
+        @if (hasMore() && messages().length) {
+          <div class="text-center mb-3"><p-button label="Load older messages" size="small" [text]="true" (onClick)="loadOlder()" /></div>
+        }
+        @for (m of messages(); track m.id; let i = $index) {
+          @if (newDay(i)) { <div class="text-center text-xs muted my-3"><span class="px-3 py-1 rounded-full bg-surface-100 dark:bg-surface-800">{{ m.createdAt | date: 'EEEE, d MMM' }}</span></div> }
+          @let mine = m.sender.id === me();
+          <div class="flex gap-2 group" [class.flex-row-reverse]="mine" [class.mt-3]="!sameSender(i)" [class.mt-0.5]="sameSender(i)">
+            <span class="w-8 shrink-0">@if (!mine && !sameSender(i)) { <app-avatar [name]="m.sender.fullName" [src]="m.sender.avatarUrl" [size]="2" /> }</span>
+            <div class="max-w-[78%] md:max-w-[65%] flex flex-col" [class.items-end]="mine">
+              @if (!mine && !sameSender(i) && d.summary.type === 'Group') { <span class="text-xs muted mb-0.5 ml-1">{{ m.sender.fullName }}</span> }
+              <div class="rounded-2xl px-3.5 py-2 text-sm" [class]="mine ? 'bg-gradient text-white rounded-br-md' : 'bg-surface-100 dark:bg-surface-800 rounded-bl-md'">
+                @if (m.attachmentName) {
+                  @if (isImage(m)) {
+                    <a [href]="api.messageFileUrl(m.id)" target="_blank"><img [src]="api.messageFileUrl(m.id)" [alt]="m.attachmentName" class="max-h-60 rounded-xl mb-1" /></a>
+                  } @else {
+                    <a [href]="api.messageFileUrl(m.id)" class="flex items-center gap-2 no-underline mb-1 rounded-xl px-2 py-1.5" [class]="mine ? 'bg-white/15 text-white' : 'bg-surface-0 dark:bg-surface-900 text-[var(--p-text-color)]'">
+                      <i [class]="icon(m.attachmentName) + ' text-lg'"></i>
+                      <span class="min-w-0"><span class="block truncate font-medium">{{ m.attachmentName }}</span><span class="block text-xs opacity-75">{{ m.attachmentSize | fileSize }}</span></span>
+                      <i class="pi pi-download ml-1"></i>
+                    </a>
+                  }
+                }
+                @if (m.content) { <div class="whitespace-pre-wrap break-words">{{ m.content }}</div> }
+              </div>
+              <span class="text-[0.65rem] muted mt-0.5 mx-1 flex items-center gap-1">
+                {{ m.createdAt | date: 'HH:mm' }}
+                @if (mine) { <button type="button" class="opacity-0 group-hover:opacity-100 border-0 bg-transparent cursor-pointer muted p-0" (click)="deleteMessage(m)"><i class="pi pi-trash text-[0.65rem]"></i></button> }
+              </span>
+            </div>
+          </div>
+        } @empty {
+          <div class="m-auto text-center muted text-sm"><i class="pi pi-send text-3xl block mb-2"></i>Say hello 👋</div>
+        }
+      </div>
+
+      <!-- Composer -->
+      <footer class="p-3 border-t border-[var(--app-border)] shrink-0">
+        @if (file) {
+          <div class="flex items-center gap-2 mb-2 text-sm rounded-xl px-3 py-2 bg-surface-100 dark:bg-surface-800">
+            <i [class]="icon(file.name) + ' text-primary'"></i><span class="truncate flex-1">{{ file.name }}</span><span class="muted text-xs">{{ file.size | fileSize }}</span>
+            <p-button icon="pi pi-times" [text]="true" [rounded]="true" size="small" severity="secondary" (onClick)="file = null" />
+          </div>
+        }
+        <div class="flex items-end gap-2">
+          <label class="w-10 h-10 shrink-0 rounded-full flex items-center justify-center cursor-pointer hover:bg-surface-100 dark:hover:bg-surface-800 muted">
+            <i class="pi pi-paperclip"></i><input type="file" class="hidden" (change)="pickFile($event)" />
+          </label>
+          <textarea pTextarea [(ngModel)]="text" (keydown)="onKey($event)" rows="1" [autoResize]="true" placeholder="Type a message…"
+                    class="flex-1 !rounded-2xl max-h-36"></textarea>
+          <p-button icon="pi pi-send" [rounded]="true" [loading]="sending()" [disabled]="!text.trim() && !file" (onClick)="send()" />
+        </div>
+      </footer>
+    } @else {
+      <div class="m-auto"><app-empty icon="pi pi-comments" title="Pick a conversation" text="Choose a chat on the left, or start a new one." /></div>
+    }
+  </section>
+</div>
+
+<!-- New direct chat -->
+<p-dialog header="New chat" [(visible)]="directOpen" [modal]="true" [draggable]="false" [style]="{ width: '28rem' }" [breakpoints]="{ '640px': '96vw' }">
+  <app-user-picker [multiple]="false" [(selected)]="directPick" placeholder="Search a person" [exclude]="[me() ?? '']" />
+  <ng-template #footer><p-button label="Start chat" icon="pi pi-comment" [disabled]="!directPick" (onClick)="startDirect()" /></ng-template>
+</p-dialog>
+
+<!-- New group -->
+<p-dialog header="New group" [(visible)]="groupOpen" [modal]="true" [draggable]="false" [style]="{ width: '30rem' }" [breakpoints]="{ '640px': '96vw' }">
+  <div class="flex flex-col gap-4">
+    <div class="flex flex-col gap-2"><label class="text-sm font-medium">Group name *</label><input pInputText [(ngModel)]="groupName" placeholder="e.g. Backend team" /></div>
+    <div class="flex flex-col gap-2"><label class="text-sm font-medium">Members *</label><app-user-picker [(selected)]="groupMembers" [exclude]="[me() ?? '']" /></div>
+  </div>
+  <ng-template #footer><p-button label="Create group" icon="pi pi-check" [disabled]="!groupName.trim() || !groupMembers.length" (onClick)="createGroup()" /></ng-template>
+</p-dialog>
+
+<!-- Manage group -->
+<p-dialog header="Group members" [(visible)]="manageOpen" [modal]="true" [draggable]="false" [style]="{ width: '30rem' }" [breakpoints]="{ '640px': '96vw' }">
+  @if (detail(); as d) {
+    @if (d.summary.isAdmin) {
+      <div class="flex gap-2 mb-4">
+        <div class="flex-1"><app-user-picker [(selected)]="addPeople" [exclude]="memberIds()" placeholder="Add people" /></div>
+        <p-button icon="pi pi-plus" [disabled]="!addPeople.length" (onClick)="addToGroup()" />
+      </div>
+    }
+    @for (m of d.members; track m.userId) {
+      <div class="flex items-center gap-3 py-2">
+        <app-avatar [name]="m.fullName" [src]="m.avatarUrl" [size]="2.25" />
+        <div class="flex-1"><div class="font-medium text-sm">{{ m.fullName }} @if (m.userId === me()) { <span class="muted">(you)</span> }</div>@if (m.isAdmin) { <div class="text-xs text-primary">Admin</div> }</div>
+        @if (m.userId === me()) { <p-button label="Leave" size="small" [text]="true" severity="danger" (onClick)="removeFromGroup(m.userId)" /> }
+        @else if (d.summary.isAdmin) { <p-button icon="pi pi-times" size="small" [text]="true" [rounded]="true" severity="danger" (onClick)="removeFromGroup(m.userId)" /> }
+      </div>
+    }
+  }
+</p-dialog>

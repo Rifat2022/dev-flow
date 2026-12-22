@@ -1,0 +1,158 @@
+<!-- ============ Desktop sidebar ============ -->
+<aside class="hidden md:flex fixed inset-y-0 left-0 z-30 flex-col p-3 transition-all duration-300"
+       [class.w-64]="!collapsed()" [class.w-20]="collapsed()">
+  <div class="card h-full flex flex-col overflow-hidden">
+    <!-- Brand -->
+    <div class="flex items-center gap-3 px-4 h-16 shrink-0">
+      <div class="w-9 h-9 rounded-xl bg-gradient text-white flex items-center justify-center shadow-lg shrink-0">
+        <i class="pi pi-sparkles"></i>
+      </div>
+      @if (!collapsed()) {
+        <div class="leading-tight">
+          <div class="font-bold text-lg text-gradient">DevFlow</div>
+          <div class="text-[0.7rem] muted -mt-0.5">Development management</div>
+        </div>
+      }
+    </div>
+
+    <!-- Menu -->
+    <nav class="flex-1 overflow-y-auto scroll-thin px-2 pb-2">
+      @for (section of sections(); track section.name) {
+        @if (!collapsed()) { <div class="text-[0.68rem] uppercase tracking-wider muted font-semibold px-3 mt-4 mb-1">{{ section.name }}</div> }
+        @else { <div class="h-px mx-3 my-3 bg-[var(--app-border)]"></div> }
+        @for (item of section.items; track item.route) {
+          <a [routerLink]="item.route" [pTooltip]="collapsed() ? item.label : ''" tooltipPosition="right"
+             class="group flex items-center gap-3 rounded-xl px-3 py-2.5 my-0.5 no-underline transition-colors"
+             [class.justify-center]="collapsed()"
+             [class]="isMenuActive(item.route)
+               ? 'bg-primary/10 text-primary font-semibold'
+               : 'text-[var(--p-text-color)] hover:bg-surface-100 dark:hover:bg-surface-800'">
+            <i [class]="item.icon + ' text-[1.05rem]'"></i>
+            @if (!collapsed()) { <span class="truncate">{{ item.label }}</span> }
+            @if (!collapsed() && item.route === '/chat' && unreadMessages()) {
+              <span class="ml-auto chip bg-primary text-primary-contrast">{{ unreadMessages() }}</span>
+            }
+          </a>
+        }
+      }
+    </nav>
+
+    <!-- Collapse -->
+    <button type="button" (click)="theme.toggleMenu()"
+            class="m-2 flex items-center justify-center gap-2 rounded-xl py-2 muted hover:bg-surface-100 dark:hover:bg-surface-800 cursor-pointer border-0 bg-transparent">
+      <i class="pi" [class.pi-angle-double-left]="!collapsed()" [class.pi-angle-double-right]="collapsed()"></i>
+      @if (!collapsed()) { <span class="text-sm">Collapse</span> }
+    </button>
+  </div>
+</aside>
+
+<!-- ============ Main area ============ -->
+<div class="transition-all duration-300 min-h-dvh flex flex-col" [class.md:pl-64]="!collapsed()" [class.md:pl-20]="collapsed()">
+  <!-- Top bar -->
+  <header class="sticky top-0 z-20 px-3 md:pr-3 pt-3">
+    <div class="card h-14 md:h-16 flex items-center gap-2 px-3 md:px-4">
+      <div class="md:hidden w-8 h-8 rounded-lg bg-gradient text-white flex items-center justify-center"><i class="pi pi-sparkles text-sm"></i></div>
+      <h1 class="text-base md:text-lg font-semibold m-0 truncate">{{ title() }}</h1>
+
+      <div class="ml-auto flex items-center gap-1">
+        @if (auth.has('chat.use')) {
+          <p-button [rounded]="true" [text]="true" severity="secondary" icon="pi pi-comments" routerLink="/chat"
+                    pTooltip="Chat" tooltipPosition="bottom" [badge]="unreadMessages() ? '' + unreadMessages() : undefined" badgeSeverity="danger" />
+        }
+        @if (auth.has('notes.use')) {
+          <p-button [rounded]="true" [text]="true" severity="secondary" icon="pi pi-book" (onClick)="notesOpen.set(true)"
+                    pTooltip="Quick notes (Alt+N)" tooltipPosition="bottom" />
+        }
+        <p-button [rounded]="true" [text]="true" severity="secondary" icon="pi pi-bell" (onClick)="notifPanel.toggle($event)"
+                  [badge]="unreadNotifications() ? '' + unreadNotifications() : undefined" badgeSeverity="danger" />
+        <p-button [rounded]="true" [text]="true" severity="secondary" class="hidden sm:inline-flex"
+                  [icon]="theme.settings().dark ? 'pi pi-sun' : 'pi pi-moon'" (onClick)="theme.toggleDark()" pTooltip="Theme" tooltipPosition="bottom" />
+
+        <button type="button" (click)="userPanel.toggle($event)"
+                class="flex items-center gap-2 ml-1 rounded-full pl-1 pr-1 md:pr-3 py-1 hover:bg-surface-100 dark:hover:bg-surface-800 border-0 bg-transparent cursor-pointer text-[var(--p-text-color)]">
+          <app-avatar [name]="auth.user()?.fullName ?? ''" [src]="auth.user()?.avatarUrl" [size]="2" />
+          <span class="hidden md:block text-left leading-tight">
+            <span class="block text-sm font-semibold">{{ auth.user()?.fullName }}</span>
+            <span class="block text-xs muted">{{ auth.user()?.roles?.join(', ') }}</span>
+          </span>
+        </button>
+        <p-menu #userPanel [model]="userMenu" [popup]="true" appendTo="body" />
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 p-3 pb-24 md:pb-6 md:pt-4">
+    <router-outlet />
+  </main>
+</div>
+
+<!-- ============ Mobile bottom bar ============ -->
+<nav class="md:hidden fixed bottom-0 inset-x-0 z-30 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+  <div class="card flex items-stretch justify-around h-16">
+    @for (tab of mobileTabs(); track tab!.route) {
+      <a [routerLink]="tab!.route" routerLinkActive="!text-primary" class="flex-1 flex flex-col items-center justify-center gap-1 no-underline muted text-[0.68rem] relative">
+        <i [class]="tab!.icon + ' text-lg'"></i>{{ tab!.label.split(' ')[0] }}
+        @if (tab!.route === '/chat' && unreadMessages()) {
+          <span class="absolute top-2 right-[calc(50%-1.2rem)] w-2 h-2 rounded-full bg-red-500"></span>
+        }
+      </a>
+    }
+    <button type="button" (click)="mobileMenuOpen.set(true)" class="flex-1 flex flex-col items-center justify-center gap-1 muted text-[0.68rem] border-0 bg-transparent">
+      <i class="pi pi-bars text-lg"></i>More
+    </button>
+  </div>
+</nav>
+
+<!-- Mobile full menu -->
+<p-drawer [visible]="mobileMenuOpen()" (visibleChange)="mobileMenuOpen.set($event)" position="bottom" styleClass="!h-auto max-h-[85vh] !rounded-t-3xl" [showCloseIcon]="false">
+  <ng-template #header>
+    <div class="flex items-center gap-3">
+      <app-avatar [name]="auth.user()?.fullName ?? ''" [size]="2.5" />
+      <div><div class="font-semibold">{{ auth.user()?.fullName }}</div><div class="text-xs muted">{{ auth.user()?.email ?? auth.user()?.phoneNumber }}</div></div>
+    </div>
+  </ng-template>
+  <div class="grid grid-cols-3 gap-2">
+    @for (item of menu(); track item.route) {
+      <a [routerLink]="item.route" class="card flex flex-col items-center justify-center gap-2 py-4 no-underline text-[var(--p-text-color)] text-xs text-center"
+         [class.!border-primary]="isMenuActive(item.route)">
+        <i [class]="item.icon + ' text-xl text-primary'"></i>{{ item.label }}
+      </a>
+    }
+    <a routerLink="/profile" class="card flex flex-col items-center justify-center gap-2 py-4 no-underline text-[var(--p-text-color)] text-xs"><i class="pi pi-user text-xl text-primary"></i>Profile</a>
+    <button type="button" (click)="mobileMenuOpen.set(false); settingsOpen.set(true)" class="card flex flex-col items-center justify-center gap-2 py-4 text-xs text-[var(--p-text-color)]"><i class="pi pi-palette text-xl text-primary"></i>Appearance</button>
+    <button type="button" (click)="logout()" class="card flex flex-col items-center justify-center gap-2 py-4 text-xs text-red-500"><i class="pi pi-sign-out text-xl"></i>Sign out</button>
+  </div>
+</p-drawer>
+
+<!-- Notifications -->
+<p-popover #notifPanel appendTo="body" styleClass="w-[22rem] max-w-[92vw]">
+  <div class="flex items-center justify-between mb-2">
+    <span class="font-semibold">Notifications</span>
+    @if (unreadNotifications()) { <p-button label="Mark all read" [text]="true" size="small" (onClick)="readAll()" /> }
+  </div>
+  <div class="max-h-96 overflow-y-auto scroll-thin -mx-2">
+    @for (n of notifications(); track n.id) {
+      <button type="button" (click)="openNotification(n); notifPanel.hide()"
+              class="w-full text-left flex gap-3 px-2 py-2.5 rounded-xl border-0 bg-transparent cursor-pointer hover:bg-surface-100 dark:hover:bg-surface-800 text-[var(--p-text-color)]">
+        <span class="w-2 h-2 rounded-full mt-2 shrink-0" [class]="n.isRead ? 'bg-transparent' : 'bg-primary'"></span>
+        <span class="flex-1 min-w-0">
+          <span class="block text-sm font-semibold">{{ n.title }}</span>
+          <span class="block text-sm muted truncate">{{ n.message }}</span>
+          <span class="block text-xs muted mt-0.5">{{ n.createdAt | timeAgo }}</span>
+        </span>
+      </button>
+    } @empty {
+      <div class="text-center muted text-sm py-8"><i class="pi pi-bell-slash text-2xl block mb-2"></i>You're all caught up</div>
+    }
+  </div>
+</p-popover>
+
+<!-- Appearance -->
+<p-drawer [visible]="settingsOpen()" (visibleChange)="settingsOpen.set($event)" position="right" header="Appearance" styleClass="w-full sm:!w-[24rem]">
+  <app-appearance />
+</p-drawer>
+
+<!-- Quick notes -->
+<p-drawer [visible]="notesOpen()" (visibleChange)="notesOpen.set($event)" position="right" header="Quick notes · Alt+N" styleClass="w-full sm:!w-[28rem]">
+  @if (notesOpen()) { <app-notes-panel /> }
+</p-drawer>

@@ -1,0 +1,32 @@
+# Build output
+bin/
+obj/
+out/
+publish/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.rsuser
+*.DotSettings.user
+
+# Test & coverage
+TestResults/
+coverage*/
+*.coverage
+
+# Uploaded files (local file storage)
+**/storage/
+
+# Logs
+logs/
+*.log
+
+# Local secrets (never commit real production secrets)
+appsettings.Production.json
+appsettings.*.local.json
+*.pfx
+.env

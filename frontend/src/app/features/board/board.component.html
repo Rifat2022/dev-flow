@@ -1,0 +1,116 @@
+@if (!projectId()) {
+  <!-- No project picked yet -->
+  <div class="mb-4"><h2 class="page-title m-0">Task board</h2><p class="muted m-0 text-sm">Pick a project to open its board.</p></div>
+  <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
+    @for (p of projects(); track p.id) {
+      <button type="button" (click)="switchProject(p.id)" class="card card-hover p-4 flex items-center gap-3 text-left cursor-pointer text-[var(--p-text-color)]">
+        <span class="w-10 h-10 rounded-xl text-white font-bold flex items-center justify-center" [style.background]="p.color">{{ p.key }}</span>
+        <span class="flex-1 min-w-0"><span class="block font-semibold truncate">{{ p.name }}</span><span class="block text-xs muted">{{ p.totalTasks }} tasks</span></span>
+        <i class="pi pi-arrow-right muted"></i>
+      </button>
+    } @empty {
+      <div class="card sm:col-span-2 xl:col-span-3"><app-empty icon="pi pi-th-large" title="No projects" text="Join or create a project first."><p-button label="Go to projects" routerLink="/projects" /></app-empty></div>
+    }
+  </div>
+} @else {
+  <!-- Toolbar -->
+  <div class="card p-3 mb-3 flex flex-wrap items-center gap-2">
+    <p-select [options]="projects()" [ngModel]="projectId()" (ngModelChange)="switchProject($event)" optionLabel="name" optionValue="id"
+              styleClass="w-full sm:w-56" [filter]="projects().length > 6">
+      <ng-template let-p #item><span class="inline-block w-2.5 h-2.5 rounded-full mr-2" [style.background]="p.color"></span>{{ p.name }}</ng-template>
+    </p-select>
+    <p-select [options]="sprints()" [ngModel]="sprintId()" (ngModelChange)="sprintId.set($event)" optionLabel="name" optionValue="id"
+              [showClear]="true" placeholder="All sprints" styleClass="w-[calc(50%-0.25rem)] sm:w-44" />
+    <input pInputText [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Search tasks or people" class="w-[calc(50%-0.25rem)] sm:w-48" />
+    <p-select [options]="assigneeOptions()" [ngModel]="assigneeId()" (ngModelChange)="assigneeId.set($event)" optionLabel="fullName" optionValue="userId"
+              [showClear]="true" [filter]="true" filterBy="fullName" placeholder="Assigned to" styleClass="w-[calc(50%-0.25rem)] sm:w-48">
+      <ng-template let-m #item>
+        <div class="flex items-center gap-2">
+          @if (m.userId === '__none') { <i class="pi pi-user-minus muted w-6 text-center"></i> } @else { <app-avatar [name]="m.fullName" [src]="m.avatarUrl" [size]="1.5" /> }
+          <span class="flex-1">{{ m.fullName }}</span>
+          @if (m.role) { <span class="text-xs muted">{{ m.role }}</span> }
+        </div>
+      </ng-template>
+      <ng-template let-m #selectedItem>
+        <div class="flex items-center gap-2">
+          @if (m.userId !== '__none') { <app-avatar [name]="m.fullName" [src]="m.avatarUrl" [size]="1.25" /> }
+          <span class="truncate">{{ m.fullName }}</span>
+        </div>
+      </ng-template>
+    </p-select>
+    <p-togglebutton [ngModel]="onlyMine()" (ngModelChange)="onlyMine.set($event)" onLabel="Only mine" offLabel="Only mine"
+                    onIcon="pi pi-user" offIcon="pi pi-users" />
+    @if (board(); as b) { <span class="chip bg-primary/10 text-primary hidden sm:inline-flex">{{ roleLabel[b.myRole] }}</span> }
+    <span class="flex-1"></span>
+    <p-button icon="pi pi-refresh" [text]="true" severity="secondary" (onClick)="refresh()" />
+    <p-button label="New task" icon="pi pi-plus" (onClick)="newTask()" />
+  </div>
+
+  @if (board(); as b) {
+    <!-- Columns: horizontal scroll, snap per column on phones -->
+    <div cdkDropListGroup class="flex gap-3 overflow-x-auto scroll-thin pb-3 snap-x snap-mandatory md:snap-none -mx-3 px-3 md:mx-0 md:px-0">
+      @for (s of statuses; track s) {
+        <section class="snap-start shrink-0 w-[85vw] sm:w-72 xl:flex-1 xl:min-w-64 flex flex-col rounded-[var(--app-radius)] transition-colors"
+                 [class.ring-2]="isAllowedTarget(s)" [class.ring-primary]="isAllowedTarget(s)" [class.opacity-50]="dragging() && dragging() !== s && !isAllowedTarget(s)">
+          <header class="flex items-center gap-2 px-2 py-2">
+            <span class="w-2.5 h-2.5 rounded-full" [style.background]="statusMeta[s].color"></span>
+            <span class="font-semibold text-sm">{{ statusMeta[s].label }}</span>
+            <span class="chip bg-surface-200/70 dark:bg-surface-800 ml-auto">{{ columns()[s].length }}</span>
+          </header>
+
+          <div cdkDropList [cdkDropListData]="columns()[s]" [cdkDropListEnterPredicate]="canEnter(s)" (cdkDropListDropped)="drop($event, s)"
+               class="flex-1 flex flex-col gap-2 p-2 rounded-[var(--app-radius)] bg-surface-100/60 dark:bg-surface-900/50 min-h-40 max-h-[calc(100dvh-15rem)] overflow-y-auto scroll-thin">
+            @for (t of columns()[s]; track t.id) {
+              <article cdkDrag [cdkDragData]="t" (cdkDragStarted)="dragging.set(t.status)" (cdkDragEnded)="dragging.set(null)" (click)="openTask(t)"
+                       class="card p-3 cursor-pointer select-none hover:border-primary/40 transition-colors" [class.!border-red-400]="isOverdue(t)">
+                <div class="flex items-center gap-1.5 text-xs muted mb-1.5">
+                  <i [class]="typeMeta[t.type].icon" [style.color]="typeMeta[t.type].color" [title]="t.type"></i>
+                  <span class="font-mono">{{ t.code }}</span>
+                  <i [class]="prioMeta[t.priority].icon + ' ml-auto'" [style.color]="prioMeta[t.priority].color" [title]="t.priority + ' priority'"></i>
+                </div>
+                <div class="text-sm font-medium leading-snug line-clamp-3">{{ t.title }}</div>
+                <div class="flex items-center gap-2 mt-3 text-xs muted">
+                  @if (t.dueDate) { <span [class.text-red-500]="isOverdue(t)"><i class="pi pi-calendar text-[0.7rem]"></i> {{ t.dueDate | date: 'd MMM' }}</span> }
+                  @if (t.commentCount) { <span><i class="pi pi-comment text-[0.7rem]"></i> {{ t.commentCount }}</span> }
+                  @if (t.attachmentCount) { <span><i class="pi pi-paperclip text-[0.7rem]"></i> {{ t.attachmentCount }}</span> }
+                  @if (t.reDevelopmentCount) { <span class="text-pink-600" title="Returned from testing"><i class="pi pi-replay text-[0.7rem]"></i> {{ t.reDevelopmentCount }}</span> }
+                  <span class="ml-auto flex -space-x-1.5">
+                    @if (t.developer) { <span class="ring-2 ring-[var(--app-card)] rounded-full" [title]="'Developer: ' + t.developer.fullName"><app-avatar [name]="t.developer.fullName" [src]="t.developer.avatarUrl" [size]="1.5" /></span> }
+                    @if (t.tester) { <span class="ring-2 ring-[var(--app-card)] rounded-full" [title]="'Tester: ' + t.tester.fullName"><app-avatar [name]="t.tester.fullName" [src]="t.tester.avatarUrl" [size]="1.5" /></span> }
+                  </span>
+                </div>
+              </article>
+            } @empty {
+              <div class="text-center text-xs muted py-8 border-2 border-dashed border-[var(--app-border)] rounded-xl">Drop tasks here</div>
+            }
+          </div>
+        </section>
+      }
+    </div>
+
+    <!-- Task detail -->
+    <p-drawer [visible]="!!openTaskId()" (visibleChange)="!$event && closeTask()" position="right" styleClass="w-full md:!w-[40rem]" [blockScroll]="true">
+      @if (openTaskId(); as id) {
+        <app-task-detail [taskId]="id" [members]="b.members" [flow]="b.flow" [refreshKey]="detailKey()"
+                         (changed)="refresh()" (edit)="editTask()" (move)="moveFromDetail($event)" (deleted)="onDeleted()" />
+      }
+    </p-drawer>
+
+    <!-- Create / edit -->
+    <app-task-form [(visible)]="formOpen" [projectId]="b.projectId" [members]="b.members" [sprints]="sprints()" [myRole]="b.myRole"
+                   [myId]="auth.user()?.id ?? ''" [editing]="editingTask()" [defaultSprintId]="sprintId()" (saved)="onSaved()" />
+  } @else {
+    <div class="flex gap-3 overflow-hidden">@for (i of [1, 2, 3, 4]; track i) { <p-skeleton width="18rem" height="24rem" borderRadius="1rem" /> }</div>
+  }
+
+  <!-- Review note when sending back to re-development -->
+  <p-dialog header="Send back for fixes" [visible]="!!noteDialog()" (visibleChange)="!$event && noteDialog.set(null)" [modal]="true" [draggable]="false"
+            [style]="{ width: '32rem' }" [breakpoints]="{ '640px': '96vw' }">
+    <p class="muted text-sm mt-0">Tell the developer what failed, steps to reproduce, or what to improve. It is saved in the task history.</p>
+    <textarea pTextarea [(ngModel)]="note" rows="5" class="w-full" placeholder="e.g. Login fails when the email has capital letters..."></textarea>
+    <ng-template #footer>
+      <p-button label="Cancel" [text]="true" severity="secondary" (onClick)="noteDialog.set(null)" />
+      <p-button label="Send back" icon="pi pi-replay" severity="danger" [disabled]="!note.trim()" (onClick)="confirmNote()" />
+    </ng-template>
+  </p-dialog>
+}

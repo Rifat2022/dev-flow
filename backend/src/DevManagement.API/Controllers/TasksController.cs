@@ -53,7 +53,7 @@ public class TasksController(ISender mediator) : ControllerBase
     [HttpPost("{id:guid}/comments")]
     public Task<Guid> Comment(Guid id, AddTaskCommentCommand cmd, CancellationToken ct) => mediator.Send(cmd with { TaskId = id }, ct);
 
-    [HttpPost("{id:guid}/attachments"), RequestSizeLimit(60_000_000)]
+    [HttpPost("{id:guid}/attachments"), RequestSizeLimit(UploadLimits.Request)]
     public async Task<Guid> Attach(Guid id, IFormFile file, CancellationToken ct)
     {
         await using var stream = file.OpenReadStream();

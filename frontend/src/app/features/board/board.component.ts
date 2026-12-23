@@ -39,7 +39,7 @@ export class BoardComponent implements OnInit {
 
   private api = inject(ApiService);
   private router = inject(Router);
-  private realtime = inject(RealtimeService);
+  realtime = inject(RealtimeService);
   private toast = inject(MessageService);
   private destroyRef = inject(DestroyRef);
   auth = inject(AuthService);

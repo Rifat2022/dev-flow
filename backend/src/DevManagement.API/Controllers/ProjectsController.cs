@@ -91,7 +91,7 @@ public class ResourcesController(ISender mediator) : ControllerBase
     public Task<IReadOnlyList<ResourceDto>> List([FromQuery] Guid? projectId, [FromQuery] string? search, CancellationToken ct) =>
         mediator.Send(new GetResourcesQuery(projectId, search), ct);
 
-    [HttpPost, HasPermission(Permissions.ResourcesUpload), RequestSizeLimit(60_000_000)]
+    [HttpPost, HasPermission(Permissions.ResourcesUpload), RequestSizeLimit(UploadLimits.Request)]
     public async Task<Guid> Upload([FromForm] Guid projectId, [FromForm] string? title, [FromForm] string? description,
         [FromForm] string? folder, IFormFile file, CancellationToken ct)
     {

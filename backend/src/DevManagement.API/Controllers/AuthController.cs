@@ -54,6 +54,20 @@ public class AuthController(ISender mediator, IWebHostEnvironment env) : Control
         return await mediator.Send(new GetCurrentUserQuery(), ct);
     }
 
+    [HttpPost("me/avatar"), Authorize, RequestSizeLimit(6_000_000)]
+    public async Task<CurrentUserDto> UploadAvatar(IFormFile file, CancellationToken ct)
+    {
+        await using (var stream = file.OpenReadStream()) await mediator.Send(new UploadAvatarCommand(stream), ct);
+        return await mediator.Send(new GetCurrentUserQuery(), ct);
+    }
+
+    [HttpDelete("me/avatar"), Authorize]
+    public async Task<CurrentUserDto> RemoveAvatar(CancellationToken ct)
+    {
+        await mediator.Send(new RemoveAvatarCommand(), ct);
+        return await mediator.Send(new GetCurrentUserQuery(), ct);
+    }
+
     [HttpPost("change-password"), Authorize]
     public async Task<IActionResult> ChangePassword(ChangePasswordCommand cmd, CancellationToken ct)
     {

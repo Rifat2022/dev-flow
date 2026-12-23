@@ -36,13 +36,14 @@ export class ErrorService {
     if (status === 403) return ['Access denied', 'pi pi-lock', 'warn'];
     if (status === 404) return ['Not found', 'pi pi-search', 'info'];
     if (status === 409) return ['Conflict', 'pi pi-sync', 'warn'];
+    if (status === 413) return ['File too large', 'pi pi-file', 'warn'];
     if (status === 429) return ['Slow down', 'pi pi-clock', 'warn'];
     return ['Something went wrong', 'pi pi-exclamation-triangle', 'danger'];
   }
 
   private fallback(status: number): string {
     if (status === 0) return 'Cannot reach the server. Check your internet connection and try again.';
-    if (status === 413) return 'The file is too large.';
+    if (status === 413) return 'The file is larger than 200 MB.';
     return 'An unexpected error occurred. Please try again.';
   }
 }

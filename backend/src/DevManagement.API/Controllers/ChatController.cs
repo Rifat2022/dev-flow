@@ -34,7 +34,7 @@ public class ChatController(ISender mediator) : ControllerBase
     public Task<IReadOnlyList<MessageDto>> Messages(Guid id, [FromQuery] DateTime? before, CancellationToken ct) =>
         mediator.Send(new GetMessagesQuery(id, before), ct);
 
-    [HttpPost("conversations/{id:guid}/messages"), RequestSizeLimit(60_000_000)]
+    [HttpPost("conversations/{id:guid}/messages"), RequestSizeLimit(UploadLimits.Request)]
     public async Task<MessageDto> Send(Guid id, [FromForm] string? content, IFormFile? file, CancellationToken ct)
     {
         await using var stream = file?.OpenReadStream();
@@ -59,6 +59,6 @@ public class ChatController(ISender mediator) : ControllerBase
     public async Task<IActionResult> Download(Guid messageId, CancellationToken ct)
     {
         var file = await mediator.Send(new DownloadMessageFileQuery(messageId), ct);
-        return File(file.Content, file.ContentType, file.FileName);
+        return File(file.Content, file.ContentType, file.FileName, enableRangeProcessing: true);
     }
 }

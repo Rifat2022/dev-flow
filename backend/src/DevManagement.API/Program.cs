@@ -20,6 +20,9 @@ builder.Services.AddInfrastructure(config);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddSingleton<IRealtimeNotifier, SignalRNotifier>();
+builder.Services.AddSingleton<PresenceTracker>();
+// The default multipart limit (128 MB) is below our 200 MB file limit; RequestSizeLimit on each upload endpoint is the real cap.
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => o.MultipartBodyLengthLimit = UploadLimits.Request);
 
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));

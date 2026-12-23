@@ -236,3 +236,75 @@ public class UpdateProfileHandler(IAppDbContext db, ICurrentUser current) : IReq
         await db.SaveChangesAsync(ct);
     }
 }
+
+// ---- Own profile photo -----------------------------------------------------
+
+/// <summary>Sets the signed-in user's photo. The browser crops it first; only JPEG, PNG and WebP are accepted.</summary>
+public record UploadAvatarCommand(Stream Content) : IRequest;
+
+public class UploadAvatarHandler(IAppDbContext db, ICurrentUser current, IFileStorage storage) : IRequestHandler<UploadAvatarCommand>
+{
+    public const long MaxBytes = 5 * 1024 * 1024;
+
+    public async Task Handle(UploadAvatarCommand cmd, CancellationToken ct)
+    {
+        using var buffer = new MemoryStream();
+        await cmd.Content.CopyToAsync(buffer, ct);
+        if (buffer.Length == 0) throw new DomainException("Choose a photo.");
+        if (buffer.Length > MaxBytes) throw new DomainException("The photo is larger than 5 MB.");
+
+        // Trust the file's own bytes, not the name or content type the browser sent.
+        var ext = AvatarImage.Sniff(buffer.GetBuffer().AsSpan(0, (int)Math.Min(buffer.Length, 16)))
+                  ?? throw new DomainException("The photo must be a JPEG, PNG or WebP image.");
+        buffer.Position = 0;
+
+        var user = await db.Users.FirstAsync(u => u.Id == current.UserId, ct);
+        var file = await storage.SaveAsync(buffer, $"avatar{ext}", AvatarImage.ContentType(ext), $"avatars/{user.Id}", ct);
+        var old = user.AvatarPath;
+        // The version in the address makes browsers load the new photo instead of a cached one.
+        user.SetAvatar(file.Path, $"api/avatars/{user.Id}?v={DateTime.UtcNow.Ticks}");
+        await db.SaveChangesAsync(ct);
+        if (old is not null) storage.Delete(old);
+    }
+}
+
+public record RemoveAvatarCommand : IRequest;
+
+public class RemoveAvatarHandler(IAppDbContext db, ICurrentUser current, IFileStorage storage) : IRequestHandler<RemoveAvatarCommand>
+{
+    public async Task Handle(RemoveAvatarCommand cmd, CancellationToken ct)
+    {
+        var user = await db.Users.FirstAsync(u => u.Id == current.UserId, ct);
+        var old = user.AvatarPath;
+        user.SetAvatar(null, null);
+        await db.SaveChangesAsync(ct);
+        if (old is not null) storage.Delete(old);
+    }
+}
+
+/// <summary>Any signed-in user can see anyone's photo (it shows on boards, chat and reports).</summary>
+public record GetAvatarQuery(Guid UserId) : IRequest<Features.Projects.FileDownload>;
+
+public class GetAvatarHandler(IAppDbContext db, IFileStorage storage) : IRequestHandler<GetAvatarQuery, Features.Projects.FileDownload>
+{
+    public async Task<Features.Projects.FileDownload> Handle(GetAvatarQuery q, CancellationToken ct)
+    {
+        var path = await db.Users.AsNoTracking().Where(u => u.Id == q.UserId).Select(u => u.AvatarPath).FirstOrDefaultAsync(ct)
+                   ?? throw new NotFoundException("Photo");
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        return new Features.Projects.FileDownload(storage.OpenRead(path), $"avatar{ext}", AvatarImage.ContentType(ext));
+    }
+}
+
+public static class AvatarImage
+{
+    public static string? Sniff(ReadOnlySpan<byte> h)
+    {
+        if (h.Length >= 3 && h[0] == 0xFF && h[1] == 0xD8 && h[2] == 0xFF) return ".jpg";
+        if (h.Length >= 8 && h[..8].SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A })) return ".png";
+        if (h.Length >= 12 && h[..4].SequenceEqual("RIFF"u8) && h[8..12].SequenceEqual("WEBP"u8)) return ".webp";
+        return null;
+    }
+
+    public static string ContentType(string ext) => ext switch { ".png" => "image/png", ".webp" => "image/webp", _ => "image/jpeg" };
+}

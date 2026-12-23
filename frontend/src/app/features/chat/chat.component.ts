@@ -7,6 +7,7 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { TextareaModule } from 'primeng/textarea';
 import { DialogModule } from 'primeng/dialog';
+import { TooltipModule } from 'primeng/tooltip';
 import { ConfirmationService } from 'primeng/api';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth/auth.service';
@@ -14,10 +15,12 @@ import { RealtimeService } from '../../core/realtime/realtime.service';
 import { ChatMessage, Conversation, ConversationDetail, UserBrief } from '../../core/models';
 import { AvatarComponent, EmptyStateComponent, FileSizePipe, TimeAgoPipe, fileIcon } from '../../shared/ui';
 import { UserPickerComponent } from '../../shared/user-picker.component';
+import { VoiceRecorder, isAudio } from '../../shared/voice-recorder';
+import { ErrorService } from '../../core/error/error.service';
 
 @Component({
   selector: 'app-chat',
-  imports: [DatePipe, FormsModule, ButtonModule, InputTextModule, TextareaModule, DialogModule, AvatarComponent, EmptyStateComponent,
+  imports: [DatePipe, FormsModule, ButtonModule, InputTextModule, TextareaModule, DialogModule, TooltipModule, AvatarComponent, EmptyStateComponent,
     FileSizePipe, TimeAgoPipe, UserPickerComponent],
   templateUrl: './chat.component.html',
 })
@@ -40,6 +43,9 @@ export class ChatComponent implements OnInit {
   filter = signal('');
   text = '';
   file: File | null = null;
+  readonly recorder = new VoiceRecorder();
+  isAudio = isAudio;
+  private errors = inject(ErrorService);
   icon = fileIcon;
 
   // New chat dialogs
@@ -64,8 +70,12 @@ export class ChatComponent implements OnInit {
   constructor() {
     effect(() => {
       const id = this.id();
-      untracked(() => (id ? this.open(id) : (this.detail.set(null), this.messages.set([]))));
+      untracked(() => {
+        this.recorder.cancel(); // a recording belongs to the chat it was started in
+        if (id) this.open(id); else { this.detail.set(null); this.messages.set([]); }
+      });
     });
+    inject(DestroyRef).onDestroy(() => this.recorder.cancel()); // release the microphone
   }
 
   ngOnInit() {
@@ -189,6 +199,26 @@ export class ChatComponent implements OnInit {
     const list = this.messages();
     return i > 0 && list[i - 1].sender.id === list[i].sender.id && !this.newDay(i);
   }
+
+  async startRecording() {
+    try {
+      await this.recorder.start();
+    } catch (e) {
+      this.errors.show((e as Error).message, 'Cannot record');
+    }
+  }
+
+  cancelRecording() { this.recorder.cancel(); }
+
+  /** Stops the recording and sends it right away, with any text that was typed. */
+  async sendRecording() {
+    const clip = await this.recorder.stop('Voice message');
+    if (!clip) return;
+    this.file = clip;
+    this.send();
+  }
+
+  clock(s: number) { return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
 
   isImage(m: ChatMessage) { return !!m.attachmentContentType?.startsWith('image/'); }
 

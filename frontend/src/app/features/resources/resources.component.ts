@@ -18,7 +18,7 @@ import { AvatarComponent, EmptyStateComponent, FileSizePipe, TimeAgoPipe, fileIc
   imports: [FormsModule, ButtonModule, SelectModule, InputTextModule, DialogModule, TextareaModule, AvatarComponent, EmptyStateComponent, FileSizePipe, TimeAgoPipe],
   template: `
     <div class="flex flex-col sm:flex-row sm:items-center gap-3 mb-4">
-      <div class="flex-1"><h2 class="page-title m-0">Resources</h2><p class="muted m-0 text-sm">Documents, designs and files shared in your projects.</p></div>
+      <div class="flex-1"><h2 class="page-title m-0">Shared resources</h2><p class="muted m-0 text-sm">Documents, designs and files shared with everyone in your projects.</p></div>
       <p-select [options]="projects()" [ngModel]="projectId()" (ngModelChange)="projectId.set($event); load()" optionLabel="name" optionValue="id"
                 [showClear]="true" placeholder="All projects" styleClass="sm:w-56" />
       <input pInputText [(ngModel)]="search" (ngModelChange)="load()" placeholder="Search files" class="sm:w-52" />
@@ -69,7 +69,7 @@ import { AvatarComponent, EmptyStateComponent, FileSizePipe, TimeAgoPipe, fileIc
           <p-select [options]="projects()" [(ngModel)]="up.projectId" optionLabel="name" optionValue="id" placeholder="Choose project" appendTo="body" styleClass="w-full" /></div>
         <label class="border-2 border-dashed border-[var(--app-border)] rounded-2xl p-6 text-center cursor-pointer hover:border-primary">
           <i class="pi pi-cloud-upload text-3xl text-primary"></i>
-          <div class="text-sm mt-2">{{ up.file ? up.file.name : 'Click to choose a file (max 50 MB)' }}</div>
+          <div class="text-sm mt-2">{{ up.file ? up.file.name : 'Click to choose a file (max 200 MB)' }}</div>
           <input type="file" class="hidden" (change)="pick($event)" />
         </label>
         <input pInputText [(ngModel)]="up.title" placeholder="Title (optional, defaults to file name)" />

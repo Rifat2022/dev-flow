@@ -30,6 +30,19 @@ public static class ProjectAccess
         return member;
     }
 
+    /// <summary>Projects where the user is team lead.</summary>
+    public static IQueryable<Guid> LeadProjectIds(this IAppDbContext db, Guid userId) =>
+        db.ProjectMembers.Where(m => m.UserId == userId && m.Role == ProjectRole.TeamLead).Select(m => m.ProjectId);
+
+    /// <summary>A team lead may look at the report and calendar of anyone in a project they lead.</summary>
+    public static async Task RequireTeamMemberAsync(this IAppDbContext db, Guid leadId, Guid userId, CancellationToken ct)
+    {
+        if (userId == leadId) return;
+        var leads = db.LeadProjectIds(leadId);
+        if (!await db.ProjectMembers.AnyAsync(m => m.UserId == userId && leads.Contains(m.ProjectId), ct))
+            throw new ForbiddenException("You can only see people in a project you lead.");
+    }
+
     public static async Task NotifyAsync(this IAppDbContext db, IRealtimeNotifier realtime, IEnumerable<Guid> userIds,
         string title, string message, NotificationType type, string? link)
     {

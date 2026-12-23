@@ -14,17 +14,22 @@ namespace DevManagement.Application.Features.Personal;
 public record CalendarEventDto(Guid Id, string Title, string? Description, DateTime StartAt, DateTime EndAt, bool AllDay,
     string Color, Guid? TaskId, bool IsCompleted);
 
-public record GetCalendarEventsQuery(DateTime From, DateTime To) : IRequest<IReadOnlyList<CalendarEventDto>>;
+/// <summary>The signed-in user's events, or (for a team lead, read-only) a team member's.</summary>
+public record GetCalendarEventsQuery(DateTime From, DateTime To, Guid? UserId = null) : IRequest<IReadOnlyList<CalendarEventDto>>;
 
 public class GetCalendarEventsHandler(IAppDbContext db, ICurrentUser current)
     : IRequestHandler<GetCalendarEventsQuery, IReadOnlyList<CalendarEventDto>>
 {
-    public async Task<IReadOnlyList<CalendarEventDto>> Handle(GetCalendarEventsQuery q, CancellationToken ct) =>
-        await db.CalendarEvents.AsNoTracking()
-            .Where(e => e.UserId == current.UserId && e.StartAt < q.To && e.EndAt > q.From)
+    public async Task<IReadOnlyList<CalendarEventDto>> Handle(GetCalendarEventsQuery q, CancellationToken ct)
+    {
+        var userId = q.UserId ?? current.UserId;
+        await db.RequireTeamMemberAsync(current.UserId, userId, ct);
+        return await db.CalendarEvents.AsNoTracking()
+            .Where(e => e.UserId == userId && e.StartAt < q.To && e.EndAt > q.From)
             .OrderBy(e => e.StartAt)
             .Select(e => new CalendarEventDto(e.Id, e.Title, e.Description, e.StartAt, e.EndAt, e.AllDay, e.Color, e.TaskId, e.IsCompleted))
             .ToListAsync(ct);
+    }
 }
 
 public record SaveCalendarEventCommand(Guid? Id, string Title, string? Description, DateTime StartAt, DateTime EndAt,

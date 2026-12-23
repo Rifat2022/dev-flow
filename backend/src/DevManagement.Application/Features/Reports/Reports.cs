@@ -125,22 +125,28 @@ public class GetProjectReportHandler(IAppDbContext db, ICurrentUser current) : I
 
 // ---- My report ---------------------------------------------------------------
 
-public record GetMyReportQuery(DateTime? From, DateTime? To) : IRequest<MyReportDto>;
+/// <summary>The signed-in user's report, or (for a team lead) a team member's, limited to the projects the lead runs.</summary>
+public record GetMyReportQuery(DateTime? From, DateTime? To, Guid? UserId = null) : IRequest<MyReportDto>;
 
 public class GetMyReportHandler(IAppDbContext db, ICurrentUser current) : IRequestHandler<GetMyReportQuery, MyReportDto>
 {
     public async Task<MyReportDto> Handle(GetMyReportQuery q, CancellationToken ct)
     {
-        var me = current.UserId;
+        var me = q.UserId ?? current.UserId;
+        var forSomeoneElse = me != current.UserId;
+        if (forSomeoneElse) await db.RequireTeamMemberAsync(current.UserId, me, ct);
+        var leadProjects = db.LeadProjectIds(current.UserId);
         var (from, to) = ReportMath.Range(q.From, q.To);
 
-        var tasks = await db.Tasks.AsNoTracking().Where(t => t.DeveloperId == me || t.TesterId == me)
+        var tasks = await db.Tasks.AsNoTracking()
+            .Where(t => (t.DeveloperId == me || t.TesterId == me) && (!forSomeoneElse || leadProjects.Contains(t.ProjectId)))
             .Select(t => new { t.ProjectId, ProjectName = t.Project!.Name, t.Project.Color, t.Status, t.DeveloperId, t.TesterId,
                 t.CreatedAt, t.StartedAt, t.FinishedAt, t.ReDevelopmentCount })
             .ToListAsync(ct);
         var testerActions = await db.TaskHistories.AsNoTracking()
             .Where(h => h.ActorId == me && h.CreatedAt >= from && h.CreatedAt <= to
-                        && (h.ToStatus == TaskItemStatus.Finished || h.ToStatus == TaskItemStatus.ReDevelopment))
+                        && (h.ToStatus == TaskItemStatus.Finished || h.ToStatus == TaskItemStatus.ReDevelopment)
+                        && (!forSomeoneElse || leadProjects.Contains(db.Tasks.Where(t => t.Id == h.TaskId).Select(t => t.ProjectId).FirstOrDefault())))
             .Select(h => h.ToStatus).ToListAsync(ct);
 
         var dev = tasks.Where(t => t.DeveloperId == me).ToList();
@@ -203,5 +209,28 @@ public class GetDashboardHandler(IAppDbContext db, ICurrentUser current, IMediat
             unreadNotifications, unreadMessages,
             Enum.GetValues<TaskItemStatus>().Select(s => new StatusCount(s, myTasks.Count(t => t.Card.Status == s))).ToList(),
             focus, today, activity);
+    }
+}
+
+// ---- Team members (for team leads) -------------------------------------------
+
+public record TeamMemberDto(Guid Id, string FullName, string? AvatarUrl, string? Designation, IReadOnlyList<string> Projects);
+
+/// <summary>Everyone in the projects the signed-in user leads (not the lead themself).</summary>
+public record GetMyTeamQuery : IRequest<IReadOnlyList<TeamMemberDto>>;
+
+public class GetMyTeamHandler(IAppDbContext db, ICurrentUser current) : IRequestHandler<GetMyTeamQuery, IReadOnlyList<TeamMemberDto>>
+{
+    public async Task<IReadOnlyList<TeamMemberDto>> Handle(GetMyTeamQuery q, CancellationToken ct)
+    {
+        var leads = db.LeadProjectIds(current.UserId);
+        var rows = await db.ProjectMembers.AsNoTracking()
+            .Where(m => leads.Contains(m.ProjectId) && m.UserId != current.UserId)
+            .Select(m => new { m.UserId, m.User!.FullName, m.User.AvatarUrl, m.User.Designation, Project = db.Projects.Where(p => p.Id == m.ProjectId).Select(p => p.Name).First() })
+            .ToListAsync(ct);
+        return rows.GroupBy(r => r.UserId)
+            .Select(g => new TeamMemberDto(g.Key, g.First().FullName, g.First().AvatarUrl, g.First().Designation,
+                g.Select(r => r.Project).Distinct().OrderBy(n => n).ToList()))
+            .OrderBy(m => m.FullName).ToList();
     }
 }

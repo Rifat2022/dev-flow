@@ -8,10 +8,12 @@ import { TextareaModule } from 'primeng/textarea';
 import { DatePickerModule } from 'primeng/datepicker';
 import { CheckboxModule } from 'primeng/checkbox';
 import { SelectButtonModule } from 'primeng/selectbutton';
+import { SelectModule } from 'primeng/select';
 import { ConfirmationService } from 'primeng/api';
 import { ApiService } from '../../core/api.service';
 import { ErrorService } from '../../core/error/error.service';
-import { CalendarEvent } from '../../core/models';
+import { CalendarEvent, TeamMember } from '../../core/models';
+import { AvatarComponent } from '../../shared/ui';
 
 const HOUR_PX = 56;          // height of one hour row
 const FIRST_HOUR = 0;
@@ -19,10 +21,10 @@ const COLORS = ['#6366f1', '#257de0', '#008a17', '#f2a600', '#e24d8b', '#6a4ce2'
 
 interface Placed { e: CalendarEvent; top: number; height: number; }
 
-/** A personal hour-by-hour planner: week view on desktop, day view on phones. */
+/** A personal hour-by-hour planner: week view on desktop, day view on phones. Team leads can also look at (not change) a team member's. */
 @Component({
   selector: 'app-calendar',
-  imports: [DatePipe, FormsModule, ButtonModule, DialogModule, InputTextModule, TextareaModule, DatePickerModule, CheckboxModule, SelectButtonModule],
+  imports: [DatePipe, FormsModule, ButtonModule, DialogModule, InputTextModule, TextareaModule, DatePickerModule, CheckboxModule, SelectButtonModule, SelectModule, AvatarComponent],
   template: `
     <div class="card p-3 mb-3 flex flex-wrap items-center gap-2">
       <p-button icon="pi pi-chevron-left" [text]="true" [rounded]="true" severity="secondary" (onClick)="shift(-1)" />
@@ -30,9 +32,31 @@ interface Placed { e: CalendarEvent; top: number; height: number; }
       <p-button icon="pi pi-chevron-right" [text]="true" [rounded]="true" severity="secondary" (onClick)="shift(1)" />
       <h2 class="text-lg font-semibold m-0 ml-1">{{ title() }}</h2>
       <span class="flex-1"></span>
+      @if (team().length) {
+        <p-select [options]="team()" [ngModel]="viewUserId()" (ngModelChange)="viewUser($event)" optionLabel="fullName" optionValue="id"
+                  [showClear]="true" [filter]="team().length > 6" filterBy="fullName" placeholder="My calendar" styleClass="w-full sm:w-56 order-last sm:order-none" appendTo="body">
+          <ng-template let-m #item>
+            <div class="flex items-center gap-2">
+              <app-avatar [name]="m.fullName" [src]="m.avatarUrl" [size]="1.5" />
+              <div class="min-w-0"><div class="truncate">{{ m.fullName }}</div><div class="text-xs muted truncate">{{ m.projects.join(', ') }}</div></div>
+            </div>
+          </ng-template>
+          <ng-template let-m #selectedItem>
+            <div class="flex items-center gap-2"><app-avatar [name]="m.fullName" [src]="m.avatarUrl" [size]="1.25" /><span class="truncate">{{ m.fullName }}</span></div>
+          </ng-template>
+        </p-select>
+      }
       <p-selectbutton class="hidden md:block" [options]="modes" [ngModel]="mode()" (ngModelChange)="setMode($event)" optionLabel="label" optionValue="value" [allowEmpty]="false" />
-      <p-button label="Plan" icon="pi pi-plus" (onClick)="create(defaultStart())" />
+      @if (!readOnly()) { <p-button label="Plan" icon="pi pi-plus" (onClick)="create(defaultStart())" /> }
     </div>
+
+    @if (viewedMember(); as m) {
+      <div class="card p-3 mb-3 flex items-center gap-3 border-l-4 !border-l-primary">
+        <app-avatar [name]="m.fullName" [src]="m.avatarUrl" [size]="2" />
+        <div class="flex-1 min-w-0 text-sm"><b>{{ m.fullName }}</b>'s calendar<div class="text-xs muted"><i class="pi pi-eye text-[0.65rem]"></i> View only, you can't change their plans.</div></div>
+        <p-button label="Back to mine" icon="pi pi-arrow-left" size="small" [text]="true" (onClick)="viewUser(null)" />
+      </div>
+    }
 
     <!-- Day strip for phones -->
     <div class="md:hidden flex gap-1.5 overflow-x-auto scroll-thin mb-3">
@@ -72,12 +96,12 @@ interface Placed { e: CalendarEvent; top: number; height: number; }
       <div class="overflow-y-auto scroll-thin max-h-[calc(100dvh-17rem)]" #grid>
         <div class="grid relative" [style.gridTemplateColumns]="cols()">
           <div>
-            @for (h of hours; track h) { <div class="text-[0.65rem] muted text-right pr-2 -mt-1.5" [style.height.px]="hourPx">{{ h === 0 ? '' : label(h) }}</div> }
+            @for (h of hours; track h) { <div class="text-[0.65rem] muted text-right pr-2 -translate-y-1.5" [style.height.px]="hourPx">{{ h === 0 ? '' : label(h) }}</div> }
           </div>
           @for (d of days(); track d.toISOString()) {
             <div class="relative border-l border-[var(--app-border)]">
               @for (h of hours; track h) {
-                <div class="border-t border-[var(--app-border)] hover:bg-primary/5 cursor-pointer" [style.height.px]="hourPx" (click)="create(at(d, h))"></div>
+                <div class="border-t border-[var(--app-border)]" [class]="readOnly() ? '' : 'hover:bg-primary/5 cursor-pointer'" [style.height.px]="hourPx" (click)="!readOnly() && create(at(d, h))"></div>
               }
               @if (same(d, today)) { <div class="absolute inset-x-0 h-0.5 bg-red-500 z-10 pointer-events-none" [style.top.px]="nowTop()"><span class="absolute -left-1 -top-1 w-2.5 h-2.5 rounded-full bg-red-500"></span></div> }
               @for (p of placed(d); track p.e.id) {
@@ -95,8 +119,8 @@ interface Placed { e: CalendarEvent; top: number; height: number; }
     </div>
 
     <!-- Event dialog -->
-    <p-dialog [header]="form.id ? 'Edit plan' : 'New plan'" [(visible)]="dialogOpen" [modal]="true" [draggable]="false" [style]="{ width: '30rem' }" [breakpoints]="{ '640px': '96vw' }">
-      <div class="flex flex-col gap-4">
+    <p-dialog [header]="readOnly() ? 'Plan' : form.id ? 'Edit plan' : 'New plan'" [(visible)]="dialogOpen" [modal]="true" [draggable]="false" [style]="{ width: '30rem' }" [breakpoints]="{ '640px': '96vw' }">
+      <fieldset [disabled]="readOnly()" class="flex flex-col gap-4 border-0 p-0 m-0 min-w-0">
         <input pInputText [(ngModel)]="form.title" placeholder="What will you do?" class="text-lg font-medium" />
         <div class="flex items-center gap-2"><p-checkbox [(ngModel)]="form.allDay" [binary]="true" inputId="allday" /><label for="allday" class="text-sm">All day</label></div>
         <div class="grid grid-cols-2 gap-3">
@@ -112,12 +136,16 @@ interface Placed { e: CalendarEvent; top: number; height: number; }
                     [style.borderColor]="form.color === c ? 'var(--p-text-color)' : 'transparent'"></button>
           }
         </div>
-        @if (form.id) { <div class="flex items-center gap-2"><p-checkbox [(ngModel)]="form.isCompleted" [binary]="true" inputId="done" /><label for="done" class="text-sm">Completed</label></div> }
-      </div>
+        @if (form.id) { <div class="flex items-center gap-2"><p-checkbox [(ngModel)]="form.isCompleted" [binary]="true" inputId="done" [disabled]="readOnly()" /><label for="done" class="text-sm">Completed</label></div> }
+      </fieldset>
       <ng-template #footer>
-        @if (form.id) { <p-button icon="pi pi-trash" severity="danger" [text]="true" (onClick)="remove()" class="mr-auto" /> }
-        <p-button label="Cancel" [text]="true" severity="secondary" (onClick)="dialogOpen = false" />
-        <p-button label="Save" icon="pi pi-check" (onClick)="save()" />
+        @if (readOnly()) {
+          <p-button label="Close" severity="secondary" (onClick)="dialogOpen = false" />
+        } @else {
+          @if (form.id) { <p-button icon="pi pi-trash" severity="danger" [text]="true" (onClick)="remove()" class="mr-auto" /> }
+          <p-button label="Cancel" [text]="true" severity="secondary" (onClick)="dialogOpen = false" />
+          <p-button label="Save" icon="pi pi-check" (onClick)="save()" />
+        }
       </ng-template>
     </p-dialog>
   `,
@@ -137,6 +165,12 @@ export class CalendarComponent implements OnInit {
   mode = signal<'week' | 'day'>(this.isPhone ? 'day' : 'week');
   anchor = signal(new Date());
   events = signal<CalendarEvent[]>([]);
+  /** People in projects I lead; empty for everyone else, which hides the picker. */
+  team = signal<TeamMember[]>([]);
+  /** Whose calendar is shown: null = mine. */
+  viewUserId = signal<string | null>(null);
+  viewedMember = computed(() => this.team().find(m => m.id === this.viewUserId()) ?? null);
+  readOnly = computed(() => !!this.viewUserId());
   dialogOpen = false;
   form = this.blank(new Date());
 
@@ -152,6 +186,7 @@ export class CalendarComponent implements OnInit {
 
   ngOnInit() {
     this.load();
+    this.api.myTeam().subscribe(t => this.team.set(t));
     setTimeout(() => document.querySelector('[class*="max-h-[calc(100dvh-17rem)]"]')?.scrollTo({ top: 7 * HOUR_PX }), 50);
   }
 
@@ -159,7 +194,15 @@ export class CalendarComponent implements OnInit {
     const d = this.days();
     const from = d[0];
     const to = new Date(d[d.length - 1]); to.setDate(to.getDate() + 1);
-    this.api.events(from, to).subscribe(e => this.events.set(e));
+    const who = this.viewUserId();
+    this.api.events(from, to, who).subscribe(e => { if (this.viewUserId() === who) this.events.set(e); });
+  }
+
+  viewUser(id: string | null) {
+    this.viewUserId.set(id);
+    this.dialogOpen = false;
+    this.events.set([]);
+    this.load();
   }
 
   setMode(m: 'week' | 'day') { this.mode.set(m); this.load(); }

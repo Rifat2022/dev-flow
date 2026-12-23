@@ -1,23 +1,34 @@
-import { Component, Pipe, PipeTransform, computed, input } from '@angular/core';
+import { Component, Pipe, PipeTransform, computed, effect, input, signal, untracked } from '@angular/core';
 
 /** Round avatar: the photo if there is one, otherwise initials on a color picked from the name. */
 @Component({
   selector: 'app-avatar',
   template: `
-    @if (src()) {
-      <img [src]="src()" [alt]="name()" class="rounded-full object-cover" [style.width.rem]="size()" [style.height.rem]="size()" />
+    @if (src() && !broken()) {
+      <img [src]="src()" [alt]="name()" class="rounded-full object-cover" [style.width.rem]="size()" [style.height.rem]="size()" (error)="broken.set(true)" />
     } @else {
       <span class="rounded-full inline-flex items-center justify-center font-semibold text-white shrink-0 select-none"
             [style.width.rem]="size()" [style.height.rem]="size()" [style.fontSize.rem]="size() * 0.4"
             [style.background]="color()" [title]="name()">{{ initials() }}</span>
     }
+    @if (online()) {
+      <span class="absolute bottom-0 right-0 rounded-full bg-green-500 ring-2 ring-[var(--app-card)]" title="Online"
+            [style.width.rem]="dot()" [style.height.rem]="dot()"></span>
+    }
   `,
-  host: { class: 'inline-flex shrink-0' },
+  host: { class: 'inline-flex shrink-0 relative' },
 })
 export class AvatarComponent {
   name = input<string>('');
   src = input<string | null | undefined>(null);
   size = input<number>(2);
+  /** Shows a green dot when the user has the app open. */
+  online = input(false);
+
+  broken = signal(false);
+  dot = computed(() => Math.max(0.45, this.size() * 0.3));
+  // A new photo address gets a fresh chance to load.
+  private resetBroken = effect(() => { this.src(); untracked(() => this.broken.set(false)); });
 
   initials = computed(() => this.name().split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?');
   color = computed(() => {

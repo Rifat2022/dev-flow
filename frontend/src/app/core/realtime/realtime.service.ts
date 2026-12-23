@@ -13,6 +13,8 @@ export class RealtimeService {
   private hub: HubConnection | null = null;
 
   readonly connected = signal(false);
+  /** Ids of users who have the app open right now. */
+  readonly online = signal<ReadonlySet<string>>(new Set());
   readonly message$ = new Subject<ChatMessage>();
   readonly messageDeleted$ = new Subject<{ id: string; conversationId: string }>();
   readonly conversationsChanged$ = new Subject<void>();
@@ -36,19 +38,26 @@ export class RealtimeService {
     this.hub.on('notification', n => this.notification$.next(n));
     this.hub.on('boardChanged', e => this.boardChanged$.next(e));
     this.hub.on('taskCommented', e => this.taskCommented$.next(e));
-    this.hub.onreconnected(() => this.connected.set(true));
+    this.hub.on('presence', (e: { userId: string; online: boolean }) => this.online.update(s => {
+      const next = new Set(s);
+      if (e.online) next.add(e.userId); else next.delete(e.userId);
+      return next;
+    }));
+    this.hub.onreconnected(() => { this.connected.set(true); this.loadOnline(); });
     this.hub.onreconnecting(() => this.connected.set(false));
     this.hub.onclose(() => this.connected.set(false));
 
     try {
       await this.hub.start();
       this.connected.set(true);
+      this.loadOnline();
     } catch {
       // Most likely the access token expired: refresh once and retry.
       try {
         await new Promise((res, rej) => this.auth.refresh().subscribe({ next: res, error: rej }));
         await this.hub.start();
         this.connected.set(true);
+        this.loadOnline();
       } catch { this.connected.set(false); }
     }
   }
@@ -57,6 +66,14 @@ export class RealtimeService {
     await this.hub?.stop();
     this.hub = null;
     this.connected.set(false);
+    this.online.set(new Set());
+  }
+
+  isOnline(userId: string | null | undefined) { return !!userId && this.online().has(userId); }
+
+  /** Full list once after (re)connecting; "presence" events keep it current after that. */
+  private loadOnline() {
+    this.hub?.invoke<string[]>('OnlineUsers').then(ids => this.online.set(new Set(ids))).catch(() => {});
   }
 
   joinProject(projectId: string) { this.invoke('JoinProject', projectId); }

@@ -27,7 +27,7 @@ public class JwtOptions
 public class StorageOptions
 {
     public string RootPath { get; set; } = "storage";
-    public long MaxFileSizeMb { get; set; } = 50;
+    public long MaxFileSizeMb { get; set; } = 200;
 }
 
 public class PasswordHasher : IPasswordHasher

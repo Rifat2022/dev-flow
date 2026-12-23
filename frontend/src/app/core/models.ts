@@ -108,6 +108,14 @@ export interface ProjectReport {
   createdInRange: number; overdueOpen: number; avgCycleHours?: number; returnRate: number;
   byStatus: StatusCount[]; weekly: WeekPoint[]; members: MemberPerformance[];
 }
+/** A file only its owner can see. */
+export interface MyResource {
+  id: string; title: string; description?: string; folder?: string; fileName: string; contentType: string; size: number; createdAt: string;
+}
+
+/** Someone in a project the signed-in user leads. */
+export interface TeamMember extends UserBrief { projects: string[]; }
+
 export interface MyReport {
   from: string; to: string; devFinished: number; devReturned: number; devInProgress: number; avgCycleHours?: number;
   testsTaken: number; testsPassed: number; testsReturned: number; weekly: WeekPoint[];

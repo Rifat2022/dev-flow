@@ -1,10 +1,12 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
+import { Observable, throwError } from 'rxjs';
+import { ErrorService } from './error/error.service';
 import { Injectable, inject } from '@angular/core';
 import {
   AppNotification, Board, CalendarEvent, ChatMessage, CommentType, Conversation, ConversationDetail, CurrentUser,
-  Dashboard, MyReport, MyTask, Note, PagedResult, PermissionInfo, ProjectDetail, ProjectListItem, ProjectReport,
+  Dashboard, MyReport, MyResource, MyTask, Note, PagedResult, PermissionInfo, ProjectDetail, ProjectListItem, ProjectReport,
   ProjectRole, ProjectStatus, Resource, Role, Session, Sprint, TaskCard, TaskDetail, TaskPriority, TaskStatus, TaskType,
-  UserAccess, UserBrief, UserListItem,
+  TeamMember, UserAccess, UserBrief, UserListItem,
 } from './models';
 
 /** Builds query params, dropping empty values. */
@@ -20,15 +22,32 @@ export interface TaskForm {
 }
 
 /** Every API call in one place, grouped by area. */
+/** Largest file the server accepts (Storage:MaxFileSizeMb). */
+export const MAX_UPLOAD_MB = 200;
+
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private http = inject(HttpClient);
+  private errors = inject(ErrorService);
+
+  /** Stops an upload before it starts when the file is over the server's limit, with a clear message. */
+  private tooLarge(file: File | null | undefined): Observable<never> | null {
+    if (!file || file.size <= MAX_UPLOAD_MB * 1024 * 1024) return null;
+    this.errors.show(`"${file.name}" is larger than ${MAX_UPLOAD_MB} MB. Choose a smaller file.`, 'File too large');
+    return throwError(() => new Error('File too large'));
+  }
 
   // ---- Account
   sessions = () => this.http.get<Session[]>('api/auth/sessions');
   revokeSession = (id: string) => this.http.delete<void>(`api/auth/sessions/${id}`);
   updateProfile = (body: { fullName: string; designation?: string; email?: string; phoneNumber?: string }) =>
     this.http.put<CurrentUser>('api/auth/me', body);
+  uploadAvatar = (photo: Blob) => {
+    const f = new FormData();
+    f.append('file', photo, 'avatar.jpg');
+    return this.http.post<CurrentUser>('api/auth/me/avatar', f);
+  };
+  removeAvatar = () => this.http.delete<CurrentUser>('api/auth/me/avatar');
   changePassword = (currentPassword: string, newPassword: string) =>
     this.http.post<void>('api/auth/change-password', { currentPassword, newPassword });
 
@@ -66,6 +85,7 @@ export class ApiService {
   // ---- Resources
   resources = (projectId?: string | null, search?: string) => this.http.get<Resource[]>('api/resources', { params: params({ projectId, search }) });
   uploadResource = (projectId: string, file: File, title?: string, folder?: string, description?: string) => {
+    const big = this.tooLarge(file); if (big) return big;
     const f = new FormData();
     f.append('projectId', projectId); f.append('file', file);
     if (title) f.append('title', title);
@@ -75,6 +95,20 @@ export class ApiService {
   };
   deleteResource = (id: string) => this.http.delete<void>(`api/resources/${id}`);
   resourceUrl = (id: string) => `api/resources/${id}/download`;
+
+  // ---- My resources (private files)
+  myResources = (search?: string) => this.http.get<MyResource[]>('api/my-resources', { params: params({ search }) });
+  uploadMyResource = (file: File, title?: string, folder?: string, description?: string) => {
+    const big = this.tooLarge(file); if (big) return big;
+    const f = new FormData();
+    f.append('file', file);
+    if (title) f.append('title', title);
+    if (folder) f.append('folder', folder);
+    if (description) f.append('description', description);
+    return this.http.post<string>('api/my-resources', f);
+  };
+  deleteMyResource = (id: string) => this.http.delete<void>(`api/my-resources/${id}`);
+  myResourceUrl = (id: string) => `api/my-resources/${id}/download`;
 
   // ---- Tasks
   board = (projectId: string, f: { sprintId?: string | null; assigneeId?: string | null; search?: string } = {}) =>
@@ -89,7 +123,7 @@ export class ApiService {
   assignTask = (id: string, part: 'developer' | 'tester', userId: string | null) =>
     this.http.put<void>(`api/tasks/${id}/assign`, { id, part, userId });
   commentTask = (id: string, content: string, type: CommentType) => this.http.post<string>(`api/tasks/${id}/comments`, { taskId: id, content, type });
-  attachToTask = (id: string, file: File) => { const f = new FormData(); f.append('file', file); return this.http.post<string>(`api/tasks/${id}/attachments`, f); };
+  attachToTask = (id: string, file: File) => { const big = this.tooLarge(file); if (big) return big; const f = new FormData(); f.append('file', file); return this.http.post<string>(`api/tasks/${id}/attachments`, f); };
   deleteAttachment = (attachmentId: string) => this.http.delete<void>(`api/tasks/attachments/${attachmentId}`);
   attachmentUrl = (attachmentId: string) => `api/tasks/attachments/${attachmentId}`;
 
@@ -103,6 +137,7 @@ export class ApiService {
   messages = (conversationId: string, before?: string) =>
     this.http.get<ChatMessage[]>(`api/chat/conversations/${conversationId}/messages`, { params: params({ before }) });
   sendMessage = (conversationId: string, content: string, file?: File | null) => {
+    const big = this.tooLarge(file); if (big) return big;
     const f = new FormData();
     if (content) f.append('content', content);
     if (file) f.append('file', file);
@@ -113,7 +148,9 @@ export class ApiService {
   messageFileUrl = (id: string) => `api/chat/messages/${id}/file`;
 
   // ---- Calendar
-  events = (from: Date, to: Date) => this.http.get<CalendarEvent[]>('api/calendar', { params: params({ from: from.toISOString(), to: to.toISOString() }) });
+  /** userId: a team member's calendar (team leads only, read-only). */
+  events = (from: Date, to: Date, userId?: string | null) =>
+    this.http.get<CalendarEvent[]>('api/calendar', { params: params({ from: from.toISOString(), to: to.toISOString(), userId }) });
   saveEvent = (e: Partial<CalendarEvent> & { title: string; startAt: string; endAt: string }) =>
     e.id ? this.http.put<string>(`api/calendar/${e.id}`, e) : this.http.post<string>('api/calendar', e);
   deleteEvent = (id: string) => this.http.delete<void>(`api/calendar/${id}`);
@@ -141,6 +178,8 @@ export class ApiService {
     return this.http.get<Dashboard>('api/reports/dashboard', { params: params({ dayStart: d.toISOString() }) });
   };
   myReport = (from?: string, to?: string) => this.http.get<MyReport>('api/reports/me', { params: params({ from, to }) });
+  memberReport = (userId: string, from?: string, to?: string) => this.http.get<MyReport>(`api/reports/users/${userId}`, { params: params({ from, to }) });
+  myTeam = () => this.http.get<TeamMember[]>('api/reports/team');
   projectReport = (projectId: string, from?: string, to?: string) =>
     this.http.get<ProjectReport>(`api/reports/projects/${projectId}`, { params: params({ from, to }) });
 }

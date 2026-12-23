@@ -22,6 +22,7 @@ public interface IAppDbContext
     DbSet<Message> Messages { get; }
     DbSet<Notification> Notifications { get; }
     DbSet<CalendarEvent> CalendarEvents { get; }
+    DbSet<PersonalResource> PersonalResources { get; }
     DbSet<Note> Notes { get; }
 
     Task<int> SaveChangesAsync(CancellationToken ct = default);

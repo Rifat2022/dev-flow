@@ -32,10 +32,13 @@
     "@angular/router": "^20.3.0",
     "@microsoft/signalr": "^11.0.0",
     "@primeuix/themes": "^1.2.5",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "primeicons": "^8.1.0",
     "primeng": "^20.4.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",
+    "write-excel-file": "^4.1.23",
     "zone.js": "~0.15.0"
   },
   "devDependencies": {

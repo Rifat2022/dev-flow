@@ -200,7 +200,7 @@ Database-e notun migration thakle app chalu howar shomoy nije nije apply hoy.
 | **HTTP 500.19**, Error Code **0x80070021**, line-e `<webSocket ...>` | Purono build-er `web.config`. `D:\inetpub\dev-flow\web.config` theke `<webSocket enabled="true" />` line-ta muchhe dao (ba notun `publish.ps1` diye abar deploy koro). |
 | **HTTP 500.30 / 500.31** (app start hocche na) | Prai shob shomoy `appsettings.Production.json`-e bhul: DB password, ba Jwt Key 32 character-er kom. Log dekhte: `D:\inetpub\dev-flow\web.config`-e `stdoutLogEnabled="true"` koro, `D:\inetpub\dev-flow\logs` folder banao, app-e ekbar dhuko, log file poro. Kaj shesh hole abar `false` kore dao. |
 | Login hoy, kintu shathe shathe abar login page-e ferot ashe | `https` chara kholcho. Cookie shudhu https-e kaj kore. `https://` diye kholo. |
-| File upload-e error | `D:\inetpub\dev-flow-data\storage`-e permission nai (Dhap 6.4), ba file 50 MB-er beshi. |
+| File upload-e error | `D:\inetpub\dev-flow-data\storage`-e permission nai (Dhap 6.4), ba file 200 MB-er beshi. |
 | Board / chat live update hoy na (refresh korle dekha jay) | WebSocket feature chalu nai (Dhap 1.1). |
 | Onno PC theke khole na, ei PC theke khole | Firewall (Dhap 7), ba IIS binding-e IP thik nai (192.168.66.75 kina). |
 | Site start hoy na, "port in use" | 4300 port onno keu use korche. Development-er `ng serve` ekhon **4310**-e chole, tai shetar shathe jhamela nai. |

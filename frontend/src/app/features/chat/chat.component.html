@@ -67,6 +67,14 @@
                 @if (m.attachmentName) {
                   @if (isImage(m)) {
                     <a [href]="api.messageFileUrl(m.id)" target="_blank"><img [src]="api.messageFileUrl(m.id)" [alt]="m.attachmentName" class="max-h-60 rounded-xl mb-1" /></a>
+                  } @else if (isAudio(m.attachmentContentType)) {
+                    <div class="flex items-center gap-1.5 mb-1">
+                      <audio controls preload="metadata" [src]="api.messageFileUrl(m.id)" class="h-10 w-56 max-w-full"></audio>
+                      <a [href]="api.messageFileUrl(m.id)" [attr.download]="m.attachmentName" title="Download"
+                         class="w-8 h-8 shrink-0 rounded-full flex items-center justify-center no-underline" [class]="mine ? 'text-white hover:bg-white/15' : 'text-[var(--p-text-color)] hover:bg-surface-200 dark:hover:bg-surface-700'">
+                        <i class="pi pi-download text-xs"></i>
+                      </a>
+                    </div>
                   } @else {
                     <a [href]="api.messageFileUrl(m.id)" class="flex items-center gap-2 no-underline mb-1 rounded-xl px-2 py-1.5" [class]="mine ? 'bg-white/15 text-white' : 'bg-surface-0 dark:bg-surface-900 text-[var(--p-text-color)]'">
                       <i [class]="icon(m.attachmentName) + ' text-lg'"></i>
@@ -96,14 +104,30 @@
             <p-button icon="pi pi-times" [text]="true" [rounded]="true" size="small" severity="secondary" (onClick)="file = null" />
           </div>
         }
-        <div class="flex items-end gap-2">
-          <label class="w-10 h-10 shrink-0 rounded-full flex items-center justify-center cursor-pointer hover:bg-surface-100 dark:hover:bg-surface-800 muted">
-            <i class="pi pi-paperclip"></i><input type="file" class="hidden" (change)="pickFile($event)" />
-          </label>
-          <textarea pTextarea [(ngModel)]="text" (keydown)="onKey($event)" rows="1" [autoResize]="true" placeholder="Type a message…"
-                    class="flex-1 !rounded-2xl max-h-36"></textarea>
-          <p-button icon="pi pi-send" [rounded]="true" [loading]="sending()" [disabled]="!text.trim() && !file" (onClick)="send()" />
-        </div>
+        @if (recorder.recording()) {
+          <!-- Recording a voice message -->
+          <div class="flex items-center gap-2">
+            <p-button icon="pi pi-trash" [rounded]="true" [text]="true" severity="danger" (onClick)="cancelRecording()" pTooltip="Discard" tooltipPosition="top" />
+            <div class="flex-1 flex items-center gap-2 rounded-2xl px-4 h-10 bg-red-500/10 text-red-600 dark:text-red-400 text-sm font-medium">
+              <span class="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"></span>
+              Recording… <span class="tabular-nums">{{ clock(recorder.seconds()) }}</span>
+            </div>
+            <p-button icon="pi pi-send" [rounded]="true" [loading]="sending()" (onClick)="sendRecording()" pTooltip="Send voice message" tooltipPosition="top" />
+          </div>
+        } @else {
+          <div class="flex items-end gap-2">
+            <label class="w-10 h-10 shrink-0 rounded-full flex items-center justify-center cursor-pointer hover:bg-surface-100 dark:hover:bg-surface-800 muted" title="Attach a file">
+              <i class="pi pi-paperclip"></i><input type="file" class="hidden" (change)="pickFile($event)" />
+            </label>
+            <textarea pTextarea [(ngModel)]="text" (keydown)="onKey($event)" rows="1" [autoResize]="true" placeholder="Type a message…"
+                      class="flex-1 !rounded-2xl max-h-36"></textarea>
+            @if (!text.trim() && !file) {
+              <p-button icon="pi pi-microphone" [rounded]="true" [disabled]="sending()" (onClick)="startRecording()" pTooltip="Record a voice message" tooltipPosition="top" />
+            } @else {
+              <p-button icon="pi pi-send" [rounded]="true" [loading]="sending()" (onClick)="send()" />
+            }
+          </div>
+        }
       </footer>
     } @else {
       <div class="m-auto"><app-empty icon="pi pi-comments" title="Pick a conversation" text="Choose a chat on the left, or start a new one." /></div>

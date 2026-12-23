@@ -16,6 +16,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         b.Property(x => x.PasswordHash).HasMaxLength(200).IsRequired();
         b.Property(x => x.Designation).HasMaxLength(100);
         b.Property(x => x.AvatarUrl).HasMaxLength(500);
+        b.Property(x => x.AvatarPath).HasMaxLength(300);
         b.HasIndex(x => x.Email).IsUnique().HasFilter("\"Email\" IS NOT NULL");
         b.HasIndex(x => x.PhoneNumber).IsUnique().HasFilter("\"PhoneNumber\" IS NOT NULL");
         b.HasIndex(x => x.FullName);
@@ -263,6 +264,22 @@ public class NoteConfiguration : IEntityTypeConfiguration<Note>
         b.Property(x => x.AudioContentType).HasMaxLength(100);
         b.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(x => new { x.UserId, x.IsPinned });
+        b.HasQueryFilter(x => !x.IsDeleted);
+    }
+}
+
+public class PersonalResourceConfiguration : IEntityTypeConfiguration<PersonalResource>
+{
+    public void Configure(EntityTypeBuilder<PersonalResource> b)
+    {
+        b.Property(x => x.Title).HasMaxLength(250).IsRequired();
+        b.Property(x => x.Description).HasMaxLength(1000);
+        b.Property(x => x.Folder).HasMaxLength(100);
+        b.Property(x => x.FileName).HasMaxLength(255).IsRequired();
+        b.Property(x => x.StoredPath).HasMaxLength(500).IsRequired();
+        b.Property(x => x.ContentType).HasMaxLength(150);
+        b.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => new { x.UserId, x.CreatedAt });
         b.HasQueryFilter(x => !x.IsDeleted);
     }
 }

@@ -14,8 +14,8 @@ namespace DevManagement.API.Controllers;
 public class CalendarController(ISender mediator) : ControllerBase
 {
     [HttpGet]
-    public Task<IReadOnlyList<CalendarEventDto>> List([FromQuery] DateTime from, [FromQuery] DateTime to, CancellationToken ct) =>
-        mediator.Send(new GetCalendarEventsQuery(from, to), ct);
+    public Task<IReadOnlyList<CalendarEventDto>> List([FromQuery] DateTime from, [FromQuery] DateTime to, [FromQuery] Guid? userId, CancellationToken ct) =>
+        mediator.Send(new GetCalendarEventsQuery(from, to, userId), ct);
 
     [HttpPost]
     public Task<Guid> Create(SaveCalendarEventCommand cmd, CancellationToken ct) => mediator.Send(cmd with { Id = null }, ct);
@@ -111,7 +111,48 @@ public class ReportsController(ISender mediator) : ControllerBase
     public Task<MyReportDto> Mine([FromQuery] DateTime? from, [FromQuery] DateTime? to, CancellationToken ct) =>
         mediator.Send(new GetMyReportQuery(from, to), ct);
 
+    /// <summary>A team member's report, for the lead of one of their projects.</summary>
+    [HttpGet("users/{userId:guid}"), HasPermission(Permissions.ReportsView)]
+    public Task<MyReportDto> Member(Guid userId, [FromQuery] DateTime? from, [FromQuery] DateTime? to, CancellationToken ct) =>
+        mediator.Send(new GetMyReportQuery(from, to, userId), ct);
+
+    /// <summary>People in the projects the signed-in user leads (for member reports and calendars).</summary>
+    [HttpGet("team"), Authorize]
+    public Task<IReadOnlyList<TeamMemberDto>> Team(CancellationToken ct) => mediator.Send(new GetMyTeamQuery(), ct);
+
     [HttpGet("projects/{projectId:guid}"), HasPermission(Permissions.ReportsView)]
     public Task<ProjectReportDto> Project(Guid projectId, [FromQuery] DateTime? from, [FromQuery] DateTime? to, CancellationToken ct) =>
         mediator.Send(new GetProjectReportQuery(projectId, from, to), ct);
+}
+
+/// <summary>Files only the signed-in user can see.</summary>
+[ApiController]
+[Route("api/my-resources")]
+[Authorize]
+public class MyResourcesController(ISender mediator) : ControllerBase
+{
+    [HttpGet]
+    public Task<IReadOnlyList<MyResourceDto>> List([FromQuery] string? search, CancellationToken ct) =>
+        mediator.Send(new GetMyResourcesQuery(search), ct);
+
+    [HttpPost, RequestSizeLimit(UploadLimits.Request)]
+    public async Task<Guid> Upload([FromForm] string? title, [FromForm] string? description, [FromForm] string? folder, IFormFile file, CancellationToken ct)
+    {
+        await using var stream = file.OpenReadStream();
+        return await mediator.Send(new UploadMyResourceCommand(title, description, folder, stream, file.FileName, file.ContentType), ct);
+    }
+
+    [HttpGet("{id:guid}/download")]
+    public async Task<IActionResult> Download(Guid id, CancellationToken ct)
+    {
+        var file = await mediator.Send(new DownloadMyResourceQuery(id), ct);
+        return File(file.Content, file.ContentType, file.FileName, enableRangeProcessing: true);
+    }
+
+    [HttpDelete("{id:guid}")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new DeleteMyResourceCommand(id), ct);
+        return NoContent();
+    }
 }

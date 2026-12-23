@@ -12,6 +12,8 @@ public class User : BaseEntity
     public string PasswordHash { get; private set; } = default!;
     public string? Designation { get; private set; }
     public string? AvatarUrl { get; private set; }
+    /// <summary>Where the photo is kept in file storage; AvatarUrl is the address the browser loads it from.</summary>
+    public string? AvatarPath { get; private set; }
     public bool IsActive { get; private set; } = true;
     public DateTime? LastLoginAt { get; private set; }
 
@@ -56,7 +58,7 @@ public class User : BaseEntity
         Touch();
     }
 
-    public void SetAvatar(string? url) { AvatarUrl = url; Touch(); }
+    public void SetAvatar(string? path, string? url) { AvatarPath = path; AvatarUrl = path is null ? null : url; Touch(); }
     public void ChangePassword(string newHash) { PasswordHash = newHash; Touch(); }
     public void RecordLogin() => LastLoginAt = DateTime.UtcNow;
     public void SetActive(bool active) { IsActive = active; Touch(); }

@@ -97,3 +97,40 @@ public class Note : BaseEntity, ISoftDelete
 
     public void MarkDeleted() { IsDeleted = true; DeletedAt = DateTime.UtcNow; }
 }
+
+/// <summary>A file only its owner can see ("My resources"), unlike project resources that the whole team shares.</summary>
+public class PersonalResource : BaseEntity, ISoftDelete
+{
+    public Guid UserId { get; private set; }
+    public string Title { get; private set; } = default!;
+    public string? Description { get; private set; }
+    public string? Folder { get; private set; }
+    public string FileName { get; private set; } = default!;
+    public string StoredPath { get; private set; } = default!;
+    public string ContentType { get; private set; } = default!;
+    public long Size { get; private set; }
+    public bool IsDeleted { get; private set; }
+    public DateTime? DeletedAt { get; private set; }
+
+    private PersonalResource() { }
+
+    public static PersonalResource Create(Guid userId, string? title, string? description, string? folder,
+        string fileName, string storedPath, string contentType, long size) => new()
+    {
+        UserId = userId,
+        Title = string.IsNullOrWhiteSpace(title) ? fileName : title.Trim(),
+        Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim(),
+        Folder = string.IsNullOrWhiteSpace(folder) ? null : folder.Trim(),
+        FileName = fileName,
+        StoredPath = storedPath,
+        ContentType = contentType,
+        Size = size
+    };
+
+    public void EnsureOwner(Guid userId)
+    {
+        if (UserId != userId) throw new NotFoundException("Resource");
+    }
+
+    public void MarkDeleted() { IsDeleted = true; DeletedAt = DateTime.UtcNow; Touch(); }
+}

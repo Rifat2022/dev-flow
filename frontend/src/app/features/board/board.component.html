@@ -15,14 +15,14 @@
 } @else {
   <!-- Toolbar -->
   <div class="card p-3 mb-3 flex flex-wrap items-center gap-2">
-    <p-select [options]="projects()" [ngModel]="projectId()" (ngModelChange)="switchProject($event)" optionLabel="name" optionValue="id"
+    <p-select appendTo="body" [options]="projects()" [ngModel]="projectId()" (ngModelChange)="switchProject($event)" optionLabel="name" optionValue="id"
               styleClass="w-full sm:w-56" [filter]="projects().length > 6">
       <ng-template let-p #item><span class="inline-block w-2.5 h-2.5 rounded-full mr-2" [style.background]="p.color"></span>{{ p.name }}</ng-template>
     </p-select>
-    <p-select [options]="sprints()" [ngModel]="sprintId()" (ngModelChange)="sprintId.set($event)" optionLabel="name" optionValue="id"
+    <p-select appendTo="body" [options]="sprints()" [ngModel]="sprintId()" (ngModelChange)="sprintId.set($event)" optionLabel="name" optionValue="id"
               [showClear]="true" placeholder="All sprints" styleClass="w-[calc(50%-0.25rem)] sm:w-44" />
     <input pInputText [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Search tasks or people" class="w-[calc(50%-0.25rem)] sm:w-48" />
-    <p-select [options]="assigneeOptions()" [ngModel]="assigneeId()" (ngModelChange)="assigneeId.set($event)" optionLabel="fullName" optionValue="userId"
+    <p-select appendTo="body" [options]="assigneeOptions()" [ngModel]="assigneeId()" (ngModelChange)="assigneeId.set($event)" optionLabel="fullName" optionValue="userId"
               [showClear]="true" [filter]="true" filterBy="fullName" placeholder="Assigned to" styleClass="w-[calc(50%-0.25rem)] sm:w-48">
       <ng-template let-m #item>
         <div class="flex items-center gap-2">
@@ -75,8 +75,8 @@
                   @if (t.attachmentCount) { <span><i class="pi pi-paperclip text-[0.7rem]"></i> {{ t.attachmentCount }}</span> }
                   @if (t.reDevelopmentCount) { <span class="text-pink-600" title="Returned from testing"><i class="pi pi-replay text-[0.7rem]"></i> {{ t.reDevelopmentCount }}</span> }
                   <span class="ml-auto flex -space-x-1.5">
-                    @if (t.developer) { <span class="ring-2 ring-[var(--app-card)] rounded-full" [title]="'Developer: ' + t.developer.fullName"><app-avatar [name]="t.developer.fullName" [src]="t.developer.avatarUrl" [size]="1.5" /></span> }
-                    @if (t.tester) { <span class="ring-2 ring-[var(--app-card)] rounded-full" [title]="'Tester: ' + t.tester.fullName"><app-avatar [name]="t.tester.fullName" [src]="t.tester.avatarUrl" [size]="1.5" /></span> }
+                    @if (t.developer) { <span class="ring-2 ring-[var(--app-card)] rounded-full" [title]="'Developer: ' + t.developer.fullName + (realtime.isOnline(t.developer.id) ? ' (online)' : '')"><app-avatar [name]="t.developer.fullName" [src]="t.developer.avatarUrl" [size]="1.5" [online]="realtime.isOnline(t.developer.id)" /></span> }
+                    @if (t.tester) { <span class="ring-2 ring-[var(--app-card)] rounded-full" [title]="'Tester: ' + t.tester.fullName + (realtime.isOnline(t.tester.id) ? ' (online)' : '')"><app-avatar [name]="t.tester.fullName" [src]="t.tester.avatarUrl" [size]="1.5" [online]="realtime.isOnline(t.tester.id)" /></span> }
                   </span>
                 </div>
               </article>
